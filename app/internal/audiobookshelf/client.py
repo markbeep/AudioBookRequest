@@ -234,6 +234,8 @@ async def _abs_search(
 def _normalize(s: str) -> str:
     s = s.lower().strip()
     s = re.sub(r"[^a-z0-9]+", " ", s)
+    # Strip edition markers (e.g. "(Unabridged)") so library titles match
+    s = re.sub(r"\b(unabridged|abridged)\b", "", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
