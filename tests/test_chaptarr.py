@@ -9,7 +9,7 @@ from app.internal.models import Audiobook
 from app.internal.query import background_start_query
 from app.internal.ranking.quality import quality_config
 from tests import mock_services
-from tests.constants import ASIN, MANUAL_ID
+from tests.constants import ASIN, FULFILLED_ASIN, MANUAL_ID
 from tests.http import as_dict, json_object
 
 
@@ -158,29 +158,9 @@ def test_chaptarr_hides_sources(
     admin_client: TestClient, chaptarr: mock_services.MockServer
 ) -> None:
     assert chaptarr.base_url
-    wishlist = admin_client.get("/wishlist")
-    assert wishlist.status_code == 200
-    assert "/wishlist/sources/" not in wishlist.text
-
-    manual = admin_client.get("/wishlist/manual")
-    assert manual.status_code == 200
-    assert "/wishlist/sources/" not in manual.text
-
-    fulfilled = admin_client.get("/wishlist/fulfilled")
-    assert fulfilled.status_code == 200
-    assert "/wishlist/sources/" not in fulfilled.text
-
-    redirect = admin_client.get(f"/wishlist/sources/{ASIN}", follow_redirects=False)
-    assert redirect.status_code == 302
-    assert redirect.headers["location"].endswith("/wishlist")
-
-    source_post = admin_client.post(
-        f"/wishlist/sources/{ASIN}",
-        data={"guid": "mock-guid-1", "indexer_id": "1"},
-        follow_redirects=False,
-    )
-    assert source_post.status_code == 302
-    assert source_post.headers["location"].endswith("/wishlist")
+    page = admin_client.get(f"/wishlist?selected={ASIN}")
+    assert page.status_code == 200
+    assert "hx-sources" not in page.text and f"sources-{ASIN}" not in page.text
 
     assert admin_client.get(f"/api/requests/{ASIN}/sources").status_code == 400
     assert admin_client.post(f"/api/requests/{ASIN}/refresh").status_code == 400
@@ -200,17 +180,10 @@ def test_prowlarr_shows_sources(
     admin_client: TestClient, prowlarr: mock_services.MockServer
 ) -> None:
     assert prowlarr.base_url
-    wishlist = admin_client.get("/wishlist")
-    assert wishlist.status_code == 200
-    assert "/wishlist/sources/" in wishlist.text
-
-    manual = admin_client.get("/wishlist/manual")
-    assert manual.status_code == 200
-    assert "/wishlist/sources/" in manual.text
-
-    fulfilled = admin_client.get("/wishlist/fulfilled")
-    assert fulfilled.status_code == 200
-    assert "/wishlist/sources/" in fulfilled.text
+    for item_id in (ASIN, MANUAL_ID, FULFILLED_ASIN):
+        response = admin_client.get(f"/wishlist/hx-detail/{item_id}")
+        assert response.status_code == 200
+        assert f"sources-{item_id}" in response.text
 
 
 def test_chaptarr_settings_page(
