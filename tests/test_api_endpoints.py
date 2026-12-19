@@ -635,6 +635,16 @@ def test_auto_download(
     )
 
 
+def test_manual_triggers_are_admin_only(
+    admin_client: TestClient, trusted_client: TestClient, prowlarr: MockServer
+) -> None:
+    assert prowlarr.base_url
+    assert trusted_client.post(f"/api/requests/{ASIN}/auto-download").status_code == 403
+    assert trusted_client.post(f"/api/requests/{ASIN}/refresh").status_code == 403
+    assert admin_client.post(f"/api/requests/{ASIN}/refresh").status_code == 202
+    assert admin_client.post(f"/api/requests/{ASIN}/auto-download").status_code == 204
+
+
 def test_mark_fulfilled(admin_client: TestClient, trusted_client: TestClient) -> None:
     response = admin_client.patch(f"/api/requests/{ASIN}/fulfilled")
     assert response.status_code == 204
