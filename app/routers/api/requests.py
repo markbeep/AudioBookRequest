@@ -268,6 +268,21 @@ async def mark_fulfilled(
     return await _mark_fulfilled(asin_or_uuid, session, background_task)
 
 
+@router.delete("/{asin_or_uuid}/fulfilled", status_code=204)
+async def mark_pending(
+    asin_or_uuid: str,
+    session: Annotated[Session, Depends(get_session)],
+    _admin: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
+):
+    book = session.get(Audiobook, asin_or_uuid)
+    if not book:
+        raise HTTPException(status_code=404, detail="Book not found")
+    book.fulfilled = False
+    session.add(book)
+    session.commit()
+    return Response(status_code=204)
+
+
 @router.patch(
     "/{asin_or_uuid}/downloaded",
     status_code=204,
@@ -388,6 +403,21 @@ async def mark_manual_fulfilled(
     return await _mark_manual_fulfilled(id, session, background_task)
 
 
+@router.delete("/manual/{id}/fulfilled", status_code=204)
+async def mark_manual_pending(
+    id: uuid.UUID,
+    session: Annotated[Session, Depends(get_session)],
+    _admin: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
+):
+    book_request = session.get(ManualBookRequest, id)
+    if not book_request:
+        raise HTTPException(status_code=404, detail="Request not found")
+    book_request.fulfilled = False
+    session.add(book_request)
+    session.commit()
+    return Response(status_code=204)
+
+
 @router.patch(
     "/manual/{id}/downloaded",
     status_code=204,
@@ -409,14 +439,16 @@ async def mark_manual_downloaded(
 async def delete_manual_request(
     id: uuid.UUID,
     session: Annotated[Session, Depends(get_session)],
-    _: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
+    user: Annotated[DetailedUser, Security(AnyAuth())],
 ):
     book = session.get(ManualBookRequest, id)
-    if book:
-        session.delete(book)
-        session.commit()
-        return Response(status_code=204)
-    raise HTTPException(status_code=404, detail="Request not found")
+    if not book:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if not user.is_admin() and book.user_username != user.username:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    session.delete(book)
+    session.commit()
+    return Response(status_code=204)
 
 
 @router.post(
@@ -521,11 +553,18 @@ async def start_auto_download_endpoint(
     admin_user: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
 ):
     _ = admin_user
-    await query_sources(
+    result = await query_sources(
         asin_or_uuid=asin_or_uuid,
         start_auto_download=True,
         session=session,
         client_session=client_session,
+        download_if_fulfilled=True,
     )
+    # a search already running for this book means nothing was downloaded
+    if result.state == "querying":
+        raise HTTPException(
+            status_code=409,
+            detail="A search for this book is still running. Try again when it has finished.",
+        )
 
     return Response(status_code=204)

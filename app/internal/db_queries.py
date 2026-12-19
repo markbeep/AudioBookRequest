@@ -1,8 +1,6 @@
 from collections.abc import Sequence
 from typing import Literal, cast
 
-from pydantic import BaseModel
-from sqlalchemy import func
 from sqlalchemy.orm import InstrumentedAttribute, selectinload
 from sqlmodel import Session, asc, col, not_, select
 
@@ -13,50 +11,6 @@ from app.internal.models import (
     ManualBookRequest,
     User,
 )
-
-
-class WishlistCounts(BaseModel):
-    requests: int
-    fulfilled: int
-    manual: int
-
-
-def get_wishlist_counts(session: Session, user: User | None = None) -> WishlistCounts:
-    """
-    If a non-admin user is given, only count requests for that user.
-    Admins can see and get counts for all requests.
-    """
-    username = None if user is None or user.is_admin() else user.username
-
-    rows = session.exec(
-        select(Audiobook.fulfilled, func.count("*"))
-        .where(not username or AudiobookRequest.user_username == username)
-        .select_from(Audiobook)
-        .join(AudiobookRequest)
-        .group_by(col(Audiobook.fulfilled))
-    ).all()
-    requests = 0
-    fulfilled = 0
-    for fulfilled_status, count in rows:
-        if fulfilled_status:
-            fulfilled = count
-        else:
-            requests = count
-
-    manual = session.exec(
-        select(func.count())
-        .select_from(ManualBookRequest)
-        .where(
-            not username or ManualBookRequest.user_username == username,
-            col(ManualBookRequest.user_username).is_not(None),
-        )
-    ).one()
-
-    return WishlistCounts(
-        requests=requests,
-        fulfilled=fulfilled,
-        manual=manual,
-    )
 
 
 def get_wishlist_results(
