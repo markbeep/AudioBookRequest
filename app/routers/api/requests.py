@@ -428,12 +428,12 @@ async def refresh_source(
     asin_or_uuid: str,
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
-    user: Annotated[DetailedUser, Security(AnyAuth())],
+    admin_user: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
     force_refresh: Annotated[
         bool, Query(description="Ignore cached sources and query Prowlarr again.")
     ] = False,
 ):
-    _ = user
+    _ = admin_user
     if get_download_backend(session) == "chaptarr":
         raise HTTPException(
             status_code=400,
@@ -518,9 +518,13 @@ async def start_auto_download_endpoint(
     asin_or_uuid: str,
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
-    trusted_user: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.trusted))],
+    user: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.trusted))],
 ):
-    _ = trusted_user
+    if not user.is_admin() and not session.get(
+        AudiobookRequest, (asin_or_uuid, user.username)
+    ):
+        raise HTTPException(status_code=404, detail="Book not found")
+
     await query_sources(
         asin_or_uuid=asin_or_uuid,
         start_auto_download=True,

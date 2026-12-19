@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import base64
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
-from app.internal.models import Audiobook
+import app.main
+from app.internal.models import Audiobook, AudiobookRequest
 from app.internal.recommendations.user_recommendations import UserSimsRecommendation
 from tests.constants import ASIN, FULFILLED_ASIN, MANUAL_ID
 from tests.http import as_dict, as_list, json_list, json_object
@@ -633,6 +635,48 @@ def test_auto_download(
         request["method"] == "POST"
         for request in mock_server.requests_to("/prowlarr/api/v1/search")
     )
+
+
+def test_manual_triggers_by_role(
+    admin_client: TestClient, trusted_client: TestClient, prowlarr: MockServer
+) -> None:
+    assert prowlarr.base_url
+    assert trusted_client.post(f"/api/requests/{ASIN}/refresh").status_code == 403
+    assert admin_client.post(f"/api/requests/{ASIN}/refresh").status_code == 202
+    assert trusted_client.post(f"/api/requests/{ASIN}/auto-download").status_code == 204
+    assert admin_client.post(f"/api/requests/{ASIN}/auto-download").status_code == 204
+
+
+def test_auto_download_needs_own_request(
+    trusted_client: TestClient,
+    prowlarr: MockServer,
+    mock_server: MockServer,
+    db: Session,
+) -> None:
+    assert prowlarr.base_url
+    own = db.get(AudiobookRequest, (ASIN, "trusted"))
+    assert own is not None
+    db.delete(own)
+    db.add(AudiobookRequest(asin=ASIN, user_username="root"))
+    db.commit()
+    assert trusted_client.post(f"/api/requests/{ASIN}/auto-download").status_code == 404
+    assert (
+        trusted_client.post(f"/api/requests/{MANUAL_ID}/auto-download").status_code
+        == 404
+    )
+    assert not mock_server.requests_to("/prowlarr/api/v1/search")
+
+
+def test_auto_download_refuses_untrusted(prowlarr: MockServer) -> None:
+    assert prowlarr.base_url
+    auth = base64.b64encode(b"untrusted:untrustedpass").decode()
+    with TestClient(
+        app.main.app,
+        headers={"Authorization": f"Basic {auth}"},
+        raise_server_exceptions=False,
+    ) as untrusted_client:
+        response = untrusted_client.post(f"/api/requests/{ASIN}/auto-download")
+    assert response.status_code == 403
 
 
 def test_mark_fulfilled(admin_client: TestClient, trusted_client: TestClient) -> None:
