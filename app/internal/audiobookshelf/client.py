@@ -8,6 +8,7 @@ from typing import Literal
 
 from aiohttp import ClientSession
 from pydantic import BaseModel, TypeAdapter
+from rapidfuzz import fuzz
 from sqlmodel import Session
 
 from app.internal.audiobookshelf.config import abs_config
@@ -231,12 +232,17 @@ async def _abs_search(
         return []
 
 
-def _normalize(s: str) -> str:
+def normalize(s: str) -> str:
     s = s.lower().strip()
     s = re.sub(r"[^a-z0-9]+", " ", s)
     # Strip edition markers (e.g. "(Unabridged)") so library titles match
     s = re.sub(r"\b(unabridged|abridged)\b", "", s)
     return re.sub(r"\s+", " ", s).strip()
+
+
+def author_matches(name: str, norm_authors: set[str]) -> bool:
+    n = normalize(name)
+    return any(fuzz.ratio(n, a) >= 90 for a in norm_authors)
 
 
 async def abs_book_exists(
@@ -272,8 +278,8 @@ async def abs_book_exists(
     if not candidates:
         return False
 
-    norm_title = _normalize(book.title)
-    norm_authors = {_normalize(a) for a in book.authors}
+    norm_title = normalize(book.title)
+    norm_authors = {normalize(a) for a in book.authors}
 
     for it in candidates:
         # ABS search returns different shapes, try best-effort
@@ -282,8 +288,9 @@ async def abs_book_exists(
             logger.debug("ABS: search result missing title", item=it)
             continue
         authors = it.media.metadata.authors
-        if _normalize(title) == norm_title and (
-            not norm_authors or any(_normalize(a.name) in norm_authors for a in authors)
+        if normalize(title) == norm_title and (
+            not norm_authors
+            or any(author_matches(a.name, norm_authors) for a in authors)
         ):
             return True
     return False
