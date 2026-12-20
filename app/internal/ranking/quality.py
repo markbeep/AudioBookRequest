@@ -19,6 +19,7 @@ QualityConfigKey = (
     QualityFormatKey
     | Literal[
         "quality_auto_download",
+        "quality_require_author_match",
         "quality_indexer_flags",
         "quality_format_order",
         "quality_indexer_order",
@@ -69,6 +70,7 @@ class QualityProfile(StringConfigCache[QualityConfigKey]):
             "quality_unknown_audio",
             "quality_unknown",
             "quality_auto_download",
+            "quality_require_author_match",
             "quality_indexer_flags",
             "quality_format_order",
             "quality_indexer_order",
@@ -84,6 +86,12 @@ class QualityProfile(StringConfigCache[QualityConfigKey]):
 
     def set_auto_download(self, session: Session, auto_download: bool):
         self.set_int(session, "quality_auto_download", int(auto_download))
+
+    def get_require_author_match(self, session: Session) -> bool:
+        return bool(self.get_int(session, "quality_require_author_match", 0))
+
+    def set_require_author_match(self, session: Session, require_author_match: bool):
+        self.set_int(session, "quality_require_author_match", int(require_author_match))
 
     def get_range(self, session: Session, key: QualityFormatKey) -> QualityRange:
         range = self.get(session, key)
