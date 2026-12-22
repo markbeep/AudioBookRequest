@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.0.4](https://github.com/markbeep/AudioBookRequest/compare/v2.0.3...v2.0.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* **abs:** strip edition markers when checking if a book exists in library ([f98b544](https://github.com/markbeep/AudioBookRequest/commit/f98b54450122a43a37b5b189968b0693410c79d0))
+* **abs:** tolerate author typos when checking if a book exists in library ([60fab15](https://github.com/markbeep/AudioBookRequest/commit/60fab15fd646e1dbd71272ac01af12ba3b3fb757))
+
+
+### Continuous Integration
+
+* push docker image to both ghcr and docker hub ([6a321a1](https://github.com/markbeep/AudioBookRequest/commit/6a321a1f2f5d1cbd59845d2e4d2c7306f33f1dd9))
+
 ## [2.0.3](https://github.com/markbeep/AudioBookRequest/compare/v2.0.2...v2.0.3) (2026-11-27)
 
 
