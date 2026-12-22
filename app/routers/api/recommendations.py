@@ -160,6 +160,7 @@ async def get_fallback_recommendations(
         num_results=limit,
         audible_region=audible_region,
         exclude_requested_username=user.username,
+        language=user.language,
     )
 
 
@@ -180,6 +181,7 @@ async def get_category_recommendations(
         client_session=client_session,
         audible_region=audible_region,
         excluded_requested_username=user.username,
+        language=user.language,
     )
 
 
@@ -219,6 +221,7 @@ async def get_popular_authors_recommendations(
         search_terms=author_narrators.authors,
         num_results=limit,
         audible_region=audible_region,
+        language=user.language,
     )
 
 
@@ -258,4 +261,5 @@ async def get_popular_narrators_recommendations(
         search_terms=author_narrators.narrators,
         num_results=limit,
         audible_region=audible_region,
+        language=user.language,
     )

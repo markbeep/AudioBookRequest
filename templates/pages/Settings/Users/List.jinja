@@ -1,6 +1,7 @@
 {#def
     user: DetailedUser,
     users: Sequence[User],
+    languages: dict[str, str],
 #}
 
 <div id="user-list" class="pt-4 border-t border-base-200">
@@ -27,6 +28,9 @@
                     </th>
                     <th>
                         Group
+                    </th>
+                    <th>
+                        Language
                     </th>
                     <th>
                         Extra Data
@@ -73,6 +77,25 @@
                                         Root Admin
                                     </option>
                                 {% endif %}
+                            </select>
+                        </td>
+                        <td>
+                            <select id="select-language"
+                                    name="language"
+                                    class="select w-full"
+                                    hx-patch="{{ base_url }}/settings/users/hx-update/{{ u.username }}"
+                                    hx-trigger="change"
+                                    hx-disabled-elt="this"
+                                    hx-target="#user-list"
+                                    hx-swap="outerHTML">
+                                <option value="any" {% if not u.language %}selected{% endif %}>
+                                    Any
+                                </option>
+                                {% for value, label in languages.items() %}
+                                    <option value="{{ value }}" {% if u.language == value %}selected{% endif %}>
+                                        {{ label }}
+                                    </option>
+                                {% endfor %}
                             </select>
                         </td>
                         <td>
