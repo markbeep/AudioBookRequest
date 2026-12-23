@@ -20,6 +20,12 @@ class SimpleCache[VT, *KTs]:
             return None
         return sources
 
+    def cached_at(self, source_ttl: int, *query: *KTs) -> int | None:
+        hit = self._cache.get(query)
+        if not hit or hit[0] + source_ttl < time.time():
+            return None
+        return hit[0]
+
     def get_all(self, source_ttl: int) -> dict[tuple[*KTs], VT]:
         now = int(time.time())
 

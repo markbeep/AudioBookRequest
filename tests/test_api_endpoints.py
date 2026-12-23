@@ -8,7 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
-from app.internal.models import Audiobook
+from app.internal.models import Audiobook, ManualBookRequest
+from app.internal.query import querying
+from app.internal.ranking.quality import quality_config
 from app.internal.recommendations.user_recommendations import UserSimsRecommendation
 from tests.constants import ASIN, FULFILLED_ASIN, MANUAL_ID
 from tests.http import as_dict, as_list, json_list, json_object
@@ -524,10 +526,13 @@ def test_request_notes(admin_client: TestClient, trusted_client: TestClient) -> 
         ).status_code
         == 204
     )
-    manual = [as_dict(item) for item in json_list(admin_client.get("/api/requests/manual"))]
-    assert next(item for item in manual if item["id"] == str(MANUAL_ID))[
-        "admin_note"
-    ] == "Waiting for upload"
+    manual = [
+        as_dict(item) for item in json_list(admin_client.get("/api/requests/manual"))
+    ]
+    assert (
+        next(item for item in manual if item["id"] == str(MANUAL_ID))["admin_note"]
+        == "Waiting for upload"
+    )
 
 
 def test_create_request(admin_client: TestClient) -> None:
@@ -635,6 +640,71 @@ def test_auto_download(
     )
 
 
+def test_auto_download_reports_a_running_search(
+    admin_client: TestClient, prowlarr: MockServer, mock_server: MockServer
+) -> None:
+    assert prowlarr.base_url
+    querying.add(ASIN)
+    try:
+        response = admin_client.post(f"/api/requests/{ASIN}/auto-download")
+        page = admin_client.post(
+            f"/wishlist/hx-auto-download/{ASIN}", headers={"HX-Request": "true"}
+        )
+    finally:
+        querying.discard(ASIN)
+    assert response.status_code == 409, response.text
+    assert "toast(" in page.text and "still running" in page.text  # the admin is told
+    assert not mock_server.requests_to("/prowlarr/api/v1/search")
+
+
+def test_request_starts_download_when_auto_download_is_on(
+    trusted_client: TestClient,
+    prowlarr: MockServer,
+    mock_server: MockServer,
+    db: Session,
+) -> None:
+    assert prowlarr.base_url
+    quality_config.set_auto_download(db, True)
+    assert trusted_client.delete(f"/api/requests/{ASIN}").status_code == 204
+
+    assert trusted_client.post(f"/api/requests/{ASIN}").status_code == 200
+    assert any(
+        request["method"] == "POST"
+        for request in mock_server.requests_to("/prowlarr/api/v1/search")
+    )
+    db.expire_all()
+    book = db.get(Audiobook, ASIN)
+    assert book is not None and book.fulfilled is True
+
+
+def test_manual_request_keeps_its_date_when_edited(
+    admin_client: TestClient, db: Session
+) -> None:
+    before = db.get(ManualBookRequest, MANUAL_ID)
+    assert before is not None
+    requested = before.updated_at
+    assert (
+        admin_client.put(
+            f"/api/requests/manual/{MANUAL_ID}/note", json={"note": "later"}
+        ).status_code
+        < 300
+    )
+    db.expire_all()
+    after = db.get(ManualBookRequest, MANUAL_ID)
+    assert after is not None and after.admin_note == "later"
+    assert after.updated_at == requested
+
+
+def test_manual_triggers_are_admin_only(
+    admin_client: TestClient, trusted_client: TestClient, prowlarr: MockServer
+) -> None:
+    assert prowlarr.base_url
+    assert trusted_client.post(f"/api/requests/{ASIN}/auto-download").status_code == 403
+    assert trusted_client.post(f"/api/requests/{ASIN}/refresh").status_code == 403
+    assert admin_client.post(f"/api/requests/{ASIN}/refresh").status_code == 202
+    assert admin_client.post(f"/api/requests/{ASIN}/auto-download").status_code == 204
+
+
 def test_mark_fulfilled(admin_client: TestClient, trusted_client: TestClient) -> None:
     response = admin_client.patch(f"/api/requests/{ASIN}/fulfilled")
     assert response.status_code == 204
@@ -648,6 +718,61 @@ def test_mark_fulfilled(admin_client: TestClient, trusted_client: TestClient) ->
     legacy = admin_client.patch(f"/api/requests/{FULFILLED_ASIN}/downloaded")
     assert legacy.status_code == 204
     assert legacy.headers["deprecation"] == "true"
+
+
+def test_mark_pending(
+    admin_client: TestClient, trusted_client: TestClient, db: Session
+) -> None:
+    assert (
+        trusted_client.delete(f"/api/requests/{FULFILLED_ASIN}/fulfilled").status_code
+        == 403
+    )
+    assert (
+        admin_client.delete(f"/api/requests/{FULFILLED_ASIN}/fulfilled").status_code
+        == 204
+    )
+    book = db.get(Audiobook, FULFILLED_ASIN)
+    assert book is not None and book.fulfilled is False
+    assert admin_client.delete("/api/requests/B00MISSING/fulfilled").status_code == 404
+
+    assert (
+        admin_client.patch(f"/api/requests/manual/{MANUAL_ID}/fulfilled").status_code
+        == 204
+    )
+    assert (
+        admin_client.delete(f"/api/requests/manual/{MANUAL_ID}/fulfilled").status_code
+        == 204
+    )
+    db.expire_all()
+    manual = db.get(ManualBookRequest, MANUAL_ID)
+    assert manual is not None and manual.fulfilled is False
+
+
+def test_owner_can_delete_own_manual_request(trusted_client: TestClient) -> None:
+    # MANUAL_ID belongs to root
+    assert trusted_client.delete(f"/api/requests/manual/{MANUAL_ID}").status_code == 403
+    created = trusted_client.post(
+        "/api/requests/manual", json={"title": "Mine", "author": "A"}
+    )
+    assert created.status_code == 201
+    mine = [
+        as_dict(r)["id"]
+        for r in json_list(trusted_client.get("/api/requests/manual"))
+        if as_dict(r)["title"] == "Mine"
+    ]
+    assert trusted_client.delete(f"/api/requests/manual/{mine[0]}").status_code == 204
+
+
+def test_admin_can_download_a_fulfilled_request(
+    admin_client: TestClient, prowlarr: MockServer, mock_server: MockServer
+) -> None:
+    assert prowlarr.base_url
+    response = admin_client.post(f"/api/requests/{FULFILLED_ASIN}/auto-download")
+    assert response.status_code == 204, response.text
+    assert any(
+        request["method"] == "POST"
+        for request in mock_server.requests_to("/prowlarr/api/v1/search")
+    )
 
 
 def test_delete_request(admin_client: TestClient, trusted_client: TestClient) -> None:

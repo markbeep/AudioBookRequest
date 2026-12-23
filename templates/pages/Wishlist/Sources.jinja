@@ -1,0 +1,105 @@
+{#def
+    item_id: str,
+    result: QueryResult | None,
+    autostart: bool,
+    cached_at: str | None,
+    misconfigured = False,
+#}
+
+{% set url = base_url ~ "/wishlist/hx-sources/" ~ item_id %}
+{% set sources = (result.sources or []) if result else [] %}
+{% macro source_row(source, best) %}
+    <li class="flex flex-col gap-1 py-2 border-b border-base-300 last:border-b-0">
+        <div class="text-sm break-all">
+            {% if best %}<span class="badge badge-sm badge-success mr-1">Best match</span>{% endif %}
+            {% if source.info_url %}
+                <a class="link"
+                   href="{{ source.info_url }}"
+                   target="_blank"
+                   rel="noopener noreferrer">{{ source.title }}</a>
+            {% else %}
+                {{ source.title }}
+            {% endif %}
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="flex-1 min-w-0 text-xs opacity-70 break-words">
+                {{ source.indexer }}
+                ·
+                {% if source.protocol == "torrent" %}
+                    {{ source.seeders }} / {{ source.leechers }} seed / leech
+                {% else %}
+                    {{ source.grabs }} grabs
+                {% endif %}
+                · {{ source.size_MB }} MB
+                · {{ source.publish_date.strftime("%d. %b %Y") }}
+                {% if source.indexer_flags %}· {{ source.indexer_flags|join(", ") }}{% endif %}
+            </span>
+            <form hx-post="{{ base_url }}/wishlist/hx-download/{{ item_id }}"
+                  hx-swap="none"
+                  hx-disabled-elt="find button">
+                <input type="hidden" name="guid" value="{{ source.guid }}" />
+                <input type="hidden" name="indexer_id" value="{{ source.indexer_id }}" />
+                <button type="submit" class="btn btn-sm {% if best %}btn-primary{% endif %}">
+                    <icons.Download />
+                    Download
+                </button>
+            </form>
+        </div>
+    </li>
+{% endmacro %}
+<div id="sources-{{ item_id }}" class="flex flex-col gap-2 text-sm">
+    {% if misconfigured %}
+        <p>
+            Prowlarr is not set up. <a class="link" href="{{ base_url }}/settings/prowlarr">Set up Prowlarr</a>
+        </p>
+    {% elif result and result.state == "querying" %}
+        <p class="flex items-center gap-2"
+           hx-get="{{ url }}"
+           hx-trigger="load delay:3s"
+           hx-target="#sources-{{ item_id }}"
+           hx-swap="outerHTML">
+            <span class="loading loading-spinner loading-sm"></span>
+            Searching Prowlarr…
+        </p>
+    {% elif result and result.state == "uncached" and autostart %}
+        <p class="opacity-70"
+           hx-get="{{ url }}?search=1"
+           hx-trigger="load delay:1s"
+           hx-target="#sources-{{ item_id }}"
+           hx-swap="outerHTML">
+            Not searched yet.
+        </p>
+    {% else %}
+        <p class="flex flex-wrap items-center gap-1">
+            {% if sources %}
+                {{ sources|length }} source{% if sources|length != 1 %}s{% endif %}
+                {% if cached_at %}· found {{ cached_at }}{% endif %}
+                ·
+            {% elif result and result.state == "uncached" %}
+                The search did not finish.
+            {% else %}
+                No sources found.
+            {% endif %}
+            <button class="link"
+                    hx-get="{{ url }}?search=1&force=1"
+                    hx-target="#sources-{{ item_id }}"
+                    hx-swap="outerHTML"
+                    hx-disabled-elt="this">
+                Search again
+            </button>
+        </p>
+        {% if sources %}
+            <ul class="flex flex-col">
+                {% for source in sources[:5] %}{{ source_row(source, loop.first) }}{% endfor %}
+            </ul>
+            {% if sources|length > 5 %}
+                <details>
+                    <summary class="cursor-pointer link">Show all {{ sources|length }}</summary>
+                    <ul class="flex flex-col">
+                        {% for source in sources[5:] %}{{ source_row(source, false) }}{% endfor %}
+                    </ul>
+                </details>
+            {% endif %}
+        {% endif %}
+    {% endif %}
+</div>

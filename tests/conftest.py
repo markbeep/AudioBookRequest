@@ -55,6 +55,7 @@ from app.internal.prowlarr.util import (
     prowlarr_indexer_cache,
     prowlarr_source_cache,
 )
+from app.internal.query import ranked_counts
 from app.internal.ranking.quality import quality_config
 from app.util.db import engine
 from tests.constants import ASIN, FULFILLED_ASIN, MANUAL_ID
@@ -76,6 +77,7 @@ def _flush_caches() -> None:
     quality_config.flush()
     indexer_configuration_cache.flush()
     prowlarr_source_cache.flush()
+    ranked_counts.clear()
     prowlarr_indexer_cache.flush()
     search_cache.clear()
     search_suggestions_cache.clear()

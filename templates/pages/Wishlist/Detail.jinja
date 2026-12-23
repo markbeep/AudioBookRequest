@@ -1,0 +1,189 @@
+{#def
+    item: WishlistItem | None,
+    user: DetailedUser,
+    missing = False,
+    sources = None,
+#}
+
+<section id="wishlist-detail"
+         aria-label="Request details"
+         class="p-4 lg:h-full lg:overflow-y-auto {% if item or missing %}max-lg:fixed max-lg:inset-0 max-lg:z-40 max-lg:overflow-y-auto bg-base-100{% else %}max-lg:hidden{% endif %}">
+    {% if item %}
+        <div id="detail-{{ item.id }}"
+             data-item-id="{{ item.id }}"
+             class="flex flex-col gap-4">
+            <a href="{{ base_url }}/wishlist"
+               @click.prevent="select('')"
+               class="btn btn-sm w-fit lg:hidden">
+                <icons.ArrowLeft />
+                Back to list
+            </a>
+            <div class="flex gap-4 items-start">
+                <div class="size-28 shrink-0">
+                    {% if item.cover_image %}
+                        <img class="object-cover w-full h-full rounded cursor-pointer"
+                             height="112"
+                             width="112"
+                             src="{{ item.cover_image }}"
+                             alt="{{ item.title }}"
+                             title="Click to enlarge"
+                             onclick="bookCoverModal{{ item.id }}.showModal()" />
+                        <dialog id="bookCoverModal{{ item.id }}" class="modal book-cover-modal">
+                            <div class="modal-box">
+                                <img src="{{ item.cover_image }}" alt="{{ item.title }}" />
+                            </div>
+                            <form method="dialog" class="modal-backdrop">
+                                <button aria-label="Close">close</button>
+                            </form>
+                        </dialog>
+                    {% else %}
+                        <div class="flex items-center justify-center w-full h-full rounded bg-neutral opacity-30">
+                            <icons.PhotoOff />
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="flex flex-col gap-1 min-w-0">
+                    <h2 class="text-xl font-bold break-words">{{ item.title }}</h2>
+                    {% if item.subtitle %}<p class="font-semibold">{{ item.subtitle }}</p>{% endif %}
+                    {% if item.authors %}<p class="text-sm opacity-70">by {{ item.authors|join(", ") }}</p>{% endif %}
+                    {% if item.narrators %}
+                        <p class="text-sm opacity-70">narrated by {{ item.narrators|join(", ") }}</p>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                {% if user.is_admin() and not item.is_manual %}
+                    <button class="btn btn-primary btn-sm"
+                            hx-post="{{ base_url }}/wishlist/hx-auto-download/{{ item.id }}"
+                            hx-swap="none"
+                            hx-disabled-elt="this">
+                        <icons.Download />
+                        Auto download
+                    </button>
+                {% endif %}
+                {% if user.is_admin() %}
+                    {% if item.fulfilled %}
+                        <button class="btn btn-sm"
+                                hx-delete="{{ base_url }}/wishlist/hx-fulfilled/{{ item.id }}"
+                                hx-swap="none"
+                                hx-disabled-elt="this">
+                            Mark as pending
+                        </button>
+                    {% else %}
+                        <button class="btn btn-sm"
+                                hx-patch="{{ base_url }}/wishlist/hx-fulfilled/{{ item.id }}"
+                                hx-swap="none"
+                                hx-disabled-elt="this">
+                            <icons.Checkmark />
+                            Mark fulfilled
+                        </button>
+                    {% endif %}
+                {% endif %}
+                {% if item.is_manual and (user.is_admin() or item.requesters[0].username == user.username) %}
+                    <a class="btn btn-sm"
+                       href="{{ base_url }}/search/manual?id={{ item.id }}">
+                        <icons.Pencil />
+                        Edit
+                    </a>
+                {% endif %}
+                {% if not item.is_manual or user.is_admin() or item.requesters[0].username == user.username %}
+                    <button class="btn btn-sm btn-outline btn-error"
+                            hx-delete="{{ base_url }}/wishlist/hx-delete/{{ item.id }}"
+                            hx-confirm="{% if user.is_admin() and item.requesters|length > 1 %}Remove this request for all {{ item.requesters|length }} people who asked for it?{% else %}Remove this request?{% endif %}"
+                            hx-swap="none"
+                            hx-disabled-elt="this">
+                        <icons.Ban />
+                        Remove request
+                    </button>
+                {% endif %}
+            </div>
+            <dl class="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 text-sm">
+                {% if item.is_manual %}
+                    {% if item.publish_date %}
+                        <dt class="opacity-70">Published</dt>
+                        <dd>
+                            {{ item.publish_date }}
+                        </dd>
+                    {% endif %}
+                    {% if item.additional_info %}
+                        <dt class="opacity-70">Info</dt>
+                        <dd class="whitespace-pre-line">
+                            {{ item.additional_info }}
+                        </dd>
+                    {% endif %}
+                {% else %}
+                    <dt class="opacity-70">Audible ID</dt>
+                    <dd>
+                        <code class="select-all">{{ item.id }}</code>
+                    </dd>
+                    {% if item.release_date %}
+                        <dt class="opacity-70">Release date</dt>
+                        <dd>
+                            {{ item.release_date.strftime("%B %Y") }}
+                        </dd>
+                    {% endif %}
+                    {% if item.runtime_length_hrs %}
+                        <dt class="opacity-70">Length</dt>
+                        <dd>
+                            {{ item.runtime_length_hrs }} hrs
+                        </dd>
+                    {% endif %}
+                {% endif %}
+                <dt class="opacity-70">Status</dt>
+                <dd>
+                    {% if item.fulfilled %}Fulfilled{% else %}Pending{% endif %}
+                </dd>
+                {% if user.is_admin() %}
+                    <dt class="opacity-70">Requested by</dt>
+                    <dd>
+                        <ul>
+                            {% for requester in item.requesters %}
+                                <li>
+                                    {{ requester.username }} <span class="opacity-70">{{ requester.ago }}</span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    </dd>
+                {% endif %}
+            </dl>
+            {% if not user.is_admin() %}<p class="text-sm opacity-70">Requested {{ item.requested_ago }}</p>{% endif %}
+            {% if user.is_admin() %}
+                <form class="flex flex-col gap-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="note-{{ item.id }}" class="text-sm font-semibold">Admin note</label>
+                        <button type="submit"
+                                class="btn btn-xs"
+                                hx-put="{{ base_url }}/wishlist/hx-note/{{ item.id }}"
+                                hx-swap="none"
+                                hx-disabled-elt="this">
+                            Save note
+                        </button>
+                    </div>
+                    <textarea id="note-{{ item.id }}"
+                              name="note"
+                              class="textarea w-full h-16 resize-y"
+                              maxlength="2000"
+                              placeholder="Why can't this request be fulfilled right now?">{{ item.admin_note or "" }}</textarea>
+                </form>
+            {% elif item.admin_note %}
+                <div class="text-sm text-warning whitespace-pre-line">Note from admin: {{ item.admin_note }}</div>
+            {% endif %}
+            {% if sources %}
+                <div class="flex flex-col gap-2">
+                    <h3 class="text-sm font-semibold">Sources</h3>
+                    <Wishlist.Sources item_id={{ item.id }} result={{ sources.result }} autostart={{ true }} cached_at={{ sources.cached_at }} misconfigured={{ sources.misconfigured }} />
+                </div>
+            {% endif %}
+        </div>
+    {% elif missing %}
+        <a href="{{ base_url }}/wishlist"
+           @click.prevent="select('')"
+           class="btn btn-sm w-fit lg:hidden">
+            <icons.ArrowLeft />
+            Back to list
+        </a>
+        <p class="opacity-70">Request not found.</p>
+    {% else %}
+        <p class="opacity-70">Select a request to see its details.</p>
+    {% endif %}
+</section>

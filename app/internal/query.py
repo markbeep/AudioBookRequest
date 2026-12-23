@@ -25,6 +25,8 @@ from app.util.db import get_session
 from app.util.log import logger
 
 querying: set[str] = set()
+# sources left after ranking, per request; the row hint must match the panel
+ranked_counts: dict[str, int] = {}
 
 
 @contextmanager
@@ -57,6 +59,7 @@ async def query_sources(
     force_refresh: bool = False,
     start_auto_download: bool = False,
     only_return_if_cached: bool = False,
+    download_if_fulfilled: bool = False,
 ) -> QueryResult:
     # First check if the asin_or_uuid is a UUID (manual request)
     try:
@@ -79,7 +82,7 @@ async def query_sources(
         # Chaptarr owns download, import and file organization when selected.
         if (
             start_auto_download
-            and not book.fulfilled
+            and (download_if_fulfilled or not book.fulfilled)
             and isinstance(book, Audiobook)
             and get_download_backend(session) == "chaptarr"
         ):
@@ -123,9 +126,14 @@ async def query_sources(
 
         is_manual = isinstance(book, ManualBookRequest)
         ranked = await rank_sources(session, client_session, sources, book, is_manual)
+        ranked_counts[asin_or_uuid] = len(ranked)
 
         # start download if requested
-        if start_auto_download and not book.fulfilled and len(ranked) > 0:
+        if (
+            start_auto_download
+            and (download_if_fulfilled or not book.fulfilled)
+            and len(ranked) > 0
+        ):
             try:
                 await start_download(
                     session=session,
@@ -152,7 +160,9 @@ async def query_sources(
         )
 
 
-async def background_start_query(asin_or_uuid: str, auto_download: bool):
+async def background_start_query(
+    asin_or_uuid: str, auto_download: bool, force_refresh: bool = False
+):
     # Runs after the response is sent; a raise here aborts the ASGI request
     # context ("response already started"), so every failure is logged instead.
     try:
@@ -165,6 +175,7 @@ async def background_start_query(asin_or_uuid: str, auto_download: bool):
                     session=session,
                     client_session=client_session,
                     start_auto_download=auto_download,
+                    force_refresh=force_refresh,
                 )
     except HTTPException as e:
         logger.error(
