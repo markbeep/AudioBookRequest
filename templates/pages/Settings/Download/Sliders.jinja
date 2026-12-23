@@ -8,6 +8,7 @@
     min_seeders: int,
     name_ratio: int,
     title_ratio: int,
+    require_author_match: bool,
 #}
 
 <form class="flex flex-col gap-2"
@@ -26,6 +27,19 @@
     </div>
     <p class="text-xs opacity-60">
         Automatically forward requests from trusted users to Chaptarr, or try to find a suitable download using Prowlarr.
+    </p>
+    <div class="w-full flex items-center justify-between gap-2 border-t pt-2 border-base-200">
+        <label for="require-author-match">
+            Require Author Match
+        </label>
+        <input id="require-author-match"
+               name="require_author_match"
+               type="checkbox"
+               class="checkbox"
+               {% if require_author_match %}checked{% endif %} />
+    </div>
+    <p class="text-xs opacity-60">
+        Only auto download sources from Prowlarr that match the author of the requested book. If there are none, nothing is downloaded and a failed fulfillment notification is sent.
     </p>
     <h3 class="border-t pt-2 border-base-200">
         Quality <span class="text-xs">(kbit/s)</span>

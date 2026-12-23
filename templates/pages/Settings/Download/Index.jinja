@@ -9,6 +9,7 @@
     min_seeders: int,
     name_ratio: int,
     title_ratio: int,
+    require_author_match: bool,
     indexer_flags: list[IndexerFlags],
 #}
 
@@ -49,7 +50,7 @@
     <h2 class="text-lg">
         Download
     </h2>
-    <Settings.Download.Sliders auto_download={{ auto_download }} flac_range={{ flac_range }} m4b_range={{ m4b_range }} mp3_range={{ mp3_range }} unknown_audio_range={{ unknown_audio_range }} unknown_range={{ unknown_range }} min_seeders={{ min_seeders }} name_ratio={{ name_ratio }} title_ratio={{ title_ratio }} />
+    <Settings.Download.Sliders auto_download={{ auto_download }} flac_range={{ flac_range }} m4b_range={{ m4b_range }} mp3_range={{ mp3_range }} unknown_audio_range={{ unknown_audio_range }} unknown_range={{ unknown_range }} min_seeders={{ min_seeders }} name_ratio={{ name_ratio }} title_ratio={{ title_ratio }} require_author_match={{ require_author_match }} />
 
     <hr class="my-4 border-base-200" />
 

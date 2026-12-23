@@ -32,6 +32,7 @@ def read_download(
     min_seeders = quality_config.get_min_seeders(session)
     name_ratio = quality_config.get_name_exists_ratio(session)
     title_ratio = quality_config.get_title_exists_ratio(session)
+    require_author_match = quality_config.get_require_author_match(session)
     flags = quality_config.get_indexer_flags(session)
 
     return catalog_response(
@@ -46,6 +47,7 @@ def read_download(
         min_seeders=min_seeders,
         name_ratio=name_ratio,
         title_ratio=title_ratio,
+        require_author_match=require_author_match,
         indexer_flags=flags,
     )
 
@@ -68,6 +70,7 @@ def update_download(
     session: Annotated[Session, Depends(get_session)],
     admin_user: Annotated[DetailedUser, Security(ABRAuth(GroupEnum.admin))],
     auto_download: Annotated[bool, Form()] = False,
+    require_author_match: Annotated[bool, Form()] = False,
 ):
     flac = QualityRange(from_kbits=flac_from, to_kbits=flac_to)
     m4b = QualityRange(from_kbits=m4b_from, to_kbits=m4b_to)
@@ -88,6 +91,7 @@ def update_download(
             min_seeders=min_seeders,
             name_ratio=name_ratio,
             title_ratio=title_ratio,
+            require_author_match=require_author_match,
         ),
         session,
         admin_user,
@@ -106,6 +110,7 @@ def update_download(
         min_seeders=min_seeders,
         name_ratio=name_ratio,
         title_ratio=title_ratio,
+        require_author_match=require_author_match,
     )
 
 
