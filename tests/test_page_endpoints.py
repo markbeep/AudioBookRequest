@@ -60,6 +60,7 @@ def test_login_pages(anon_client: TestClient) -> None:
     )
     assert response.status_code == 200
     assert response.headers["HX-Redirect"] == "/"
+    assert "samesite=lax" in response.headers["set-cookie"].lower()
 
 
 def test_logout(admin_client: TestClient) -> None:
