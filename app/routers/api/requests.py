@@ -234,6 +234,10 @@ async def delete_request(
                 & (col(AudiobookRequest.user_username) == user.username)
             )
         )
+    # Without this the book could never be requested again
+    book = session.get(Audiobook, asin_or_uuid)
+    if book and not book.requests:
+        book.fulfilled = False
     session.commit()
     return Response(status_code=204)
 

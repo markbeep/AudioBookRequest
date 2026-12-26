@@ -650,9 +650,16 @@ def test_mark_fulfilled(admin_client: TestClient, trusted_client: TestClient) ->
     assert legacy.headers["deprecation"] == "true"
 
 
-def test_delete_request(admin_client: TestClient, trusted_client: TestClient) -> None:
+def test_delete_request(
+    admin_client: TestClient, trusted_client: TestClient, db: Session
+) -> None:
     assert trusted_client.delete(f"/api/requests/{ASIN}").status_code == 204
     assert admin_client.delete(f"/api/requests/{FULFILLED_ASIN}").status_code == 204
+    db.expire_all()
+    book = db.get(Audiobook, FULFILLED_ASIN)
+    assert book is not None
+    # With no request left, the book can be requested again.
+    assert book.fulfilled is False
 
 
 # -- search ----------------------------------------------------------------
