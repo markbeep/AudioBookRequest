@@ -19,9 +19,9 @@
               content="audiobooks, requests, wishlist, search, settings" />
 
         <link rel="stylesheet"
-              href="{{ base_url }}/static/globals.css?v={{ version }}" />
-        <script src="{{ base_url }}/static/htmx.js?v={{ version }}"></script>
-        <script defer src="{{ base_url }}/static/htmx-preload.js?v={{ version }}"></script>
+              href="{{ base_url }}/static/globals.css?v={{ asset_version }}" />
+        <script src="{{ base_url }}/static/htmx.js?v={{ asset_version }}"></script>
+        <script defer src="{{ base_url }}/static/htmx-preload.js?v={{ asset_version }}"></script>
         <script>
             const setTheme = theme => {
                 if (!theme) {
@@ -60,21 +60,21 @@
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="apple-touch-icon"
               sizes="180x180"
-              href="{{ base_url }}/static/apple-touch-icon.png?v={{ version }}" />
+              href="{{ base_url }}/static/apple-touch-icon.png?v={{ asset_version }}" />
         <link rel="icon"
               sizes="any"
               type="image/svg+xml"
-              href="{{ base_url }}/static/favicon.svg?v={{ version }}" />
+              href="{{ base_url }}/static/favicon.svg?v={{ asset_version }}" />
         <link rel="icon"
               type="image/png"
               sizes="32x32"
-              href="{{ base_url }}/static/favicon-32x32.png?v={{ version }}" />
+              href="{{ base_url }}/static/favicon-32x32.png?v={{ asset_version }}" />
         <link rel="icon"
               type="image/png"
               sizes="16x16"
-              href="{{ base_url }}/static/favicon-16x16.png?v={{ version }}" />
+              href="{{ base_url }}/static/favicon-16x16.png?v={{ asset_version }}" />
         <link rel="manifest"
-              href="{{ base_url }}/static/site.webmanifest?v={{ version }}" />
+              href="{{ base_url }}/static/site.webmanifest?v={{ asset_version }}" />
 
         <js.Toast />
 
@@ -84,6 +84,7 @@
           hx-ext="preload">
 
         <ToastBlock init />
+        <div hidden data-asset-version="{{ asset_version }}"></div>
 
         <script>
             // execute the script once here (to have it run on all pages), and once when the button loads below in the navbar
@@ -156,5 +157,25 @@
 
         {{ content }}
 
+        <script>
+            // Reload once when an htmx navigation swaps in markup from a newer deploy,
+            // so old cached CSS/JS is not mixed with new HTML.
+            (() => {
+                let current = document.querySelector(
+                    "[data-asset-version]",
+                )?.getAttribute("data-asset-version");
+                document.addEventListener("htmx:afterSettle", () => {
+                    const next = document.querySelector(
+                        "[data-asset-version]",
+                    )?.getAttribute("data-asset-version");
+                    if (!next) return;
+                    if (!current) {
+                        current = next;
+                        return;
+                    }
+                    if (next !== current) location.reload();
+                });
+            })();
+        </script>
     </body>
 </html>
