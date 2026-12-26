@@ -1,8 +1,10 @@
 # pyright: reportUnknownMemberType=false
 
+import hashlib
 import html
 import json
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any, Literal
 
 import markdown
@@ -32,6 +34,13 @@ templates = Jinja2Blocks(
 )
 
 
+def _asset_version() -> str:
+    css = Path("static/globals.css")
+    if not css.exists():
+        return Settings().app.version
+    return hashlib.sha1(css.read_bytes()).hexdigest()[:10]
+
+
 def _to_js_string(val: str | float) -> Markup:
     # JSON literal, HTML-escaped for use inside a double-quoted attribute. Markup
     # keeps autoescape from escaping it a second time, which browsers would show
@@ -44,6 +53,7 @@ templates.env.filters["toJSstring"] = _to_js_string
 # globals
 templates.env.globals["getattr"] = getattr  # pyright: ignore[reportArgumentType]
 templates.env.globals["version"] = Settings().app.version  # pyright: ignore[reportArgumentType]
+templates.env.globals["asset_version"] = _asset_version()  # pyright: ignore[reportArgumentType]
 templates.env.globals["json_regexp"] = (  # pyright: ignore[reportArgumentType]
     r'^\{\s*(?:"[^"\\]*(?:\\.[^"\\]*)*"\s*:\s*"[^"\\]*(?:\\.[^"\\]*)*"\s*(?:,\s*"[^"\\]*(?:\\.[^"\\]*)*"\s*:\s*"[^"\\]*(?:\\.[^"\\]*)*"\s*)*)?\}$'
 )
