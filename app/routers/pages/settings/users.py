@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException, Security
 from sqlmodel import Session, select
 
+from app.internal.audible.languages import AUDIBLE_LANGUAGES
 from app.internal.auth.authentication import ABRAuth, DetailedUser
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
@@ -40,6 +41,7 @@ def read_users(
         user=admin_user,
         users=users,
         is_oidc=is_oidc,
+        languages=AUDIBLE_LANGUAGES,
     )
 
 
@@ -50,6 +52,7 @@ def create_new_user(
     group: Annotated[str, Form()],
     session: Annotated[Session, Depends(get_session)],
     admin_user: Annotated[DetailedUser, Security(ABRAuth(GroupEnum.admin))],
+    language: Annotated[str, Form()] = "",
 ):
     if username.strip() == "":
         raise ToastException("Invalid username", "error")
@@ -65,6 +68,7 @@ def create_new_user(
                 group=GroupEnum[group],
                 root=False,
                 extra_data=None,
+                language=None if language in ("", "any") else language,
             ),
             session,
             admin_user,
@@ -80,6 +84,7 @@ def create_new_user(
         "success",
         user=admin_user,
         users=users,
+        languages=AUDIBLE_LANGUAGES,
     )
 
 
@@ -102,6 +107,7 @@ def delete_user(
         "success",
         user=admin_user,
         users=users,
+        languages=AUDIBLE_LANGUAGES,
     )
 
 
@@ -112,7 +118,10 @@ def update_user(
     admin_user: Annotated[DetailedUser, Security(ABRAuth(GroupEnum.admin))],
     group: Annotated[GroupEnum | None, Form()] = None,
     extra_data: Annotated[str | None, Form()] = None,
+    language: Annotated[str | None, Form()] = None,
 ):
+    if language == "any":
+        language = ""
     try:
         api_update_user(
             admin_user,
@@ -122,21 +131,27 @@ def update_user(
                 password=None,
                 group=group,
                 extra_data=extra_data,
+                language=language,
             ),
         )
     except HTTPException as e:
         raise ToastException(e.detail, "error")
 
-    if group is None and extra_data is None:
+    changed = [
+        name
+        for name, value in (
+            ("group", group),
+            ("language", language),
+            ("extra data", extra_data),
+        )
+        if value is not None
+    ]
+    if not changed:
         success_msg = "No changes made"
-    elif group is not None and extra_data is not None:
-        success_msg = "Updated group and extra data"
-    elif group is not None:
-        success_msg = "Updated group"
-    elif extra_data is not None:
-        success_msg = "Updated extra data"
+    elif len(changed) == 1:
+        success_msg = f"Updated {changed[0]}"
     else:
-        success_msg = "Updated user"
+        success_msg = f"Updated {' and '.join(changed)}"
 
     users = session.exec(select(User)).all()
 
@@ -146,4 +161,5 @@ def update_user(
         "success",
         user=admin_user,
         users=users,
+        languages=AUDIBLE_LANGUAGES,
     )

@@ -29,6 +29,7 @@ class User(BaseSQLModel, table=True):
     )
     root: bool = False
     extra_data: str | None = None
+    language: str | None = None
 
     # TODO: Add last_login
     # last_login: datetime = Field(

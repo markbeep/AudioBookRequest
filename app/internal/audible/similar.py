@@ -22,6 +22,7 @@ class _SimsCacheKey(BaseModel, frozen=True):
     region: str
     num_results: int
     asin: str
+    language: str | None = None
 
 
 sims_cache: dict[_SimsCacheKey, CacheResult[list[Audiobook]]] = {}
@@ -33,6 +34,7 @@ async def list_similar_audible_books(
     asin: str,
     num_results: int = 10,
     audible_region: audible_region_type | None = None,
+    language: str | None = None,
 ) -> list[Audiobook]:
     """
     Fetch similar/recommended books for a given ASIN using Audible's sims endpoint when available.
@@ -43,7 +45,10 @@ async def list_similar_audible_books(
     if audible_region is None:
         audible_region = get_region_from_settings()
 
-    cache_key = _SimsCacheKey(region=audible_region, num_results=num_results, asin=asin)
+    language = language.lower() if language else None
+    cache_key = _SimsCacheKey(
+        region=audible_region, num_results=num_results, asin=asin, language=language
+    )
     cache_result = sims_cache.get(cache_key)
     if cache_result and time.time() - cache_result.timestamp < REFETCH_TTL:
         logger.debug("Using cached popular books", region=audible_region)
@@ -61,7 +66,7 @@ async def list_similar_audible_books(
             response.raise_for_status()
             sims = AudibleSimilarResponse.model_validate(await response.json())
 
-        ordered = sims.audiobooks()
+        ordered = sims.audiobooks(language)
     except Exception as e:
         # Fallback: approximate with author-based search
         logger.debug(
@@ -91,6 +96,7 @@ async def list_similar_audible_books(
                     num_results=num_results,
                     page=0,
                     audible_region=audible_region,
+                    language=language,
                 )
                 # Exclude the seed asin itself
                 ordered = [b for b in results if b.asin != asin][:num_results]

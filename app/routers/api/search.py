@@ -50,6 +50,7 @@ async def search_books(
             num_results=num_results,
             page=page,
             audible_region=region,
+            language=user.language,
         )
     else:
         results = []

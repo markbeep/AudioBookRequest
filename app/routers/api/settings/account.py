@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, Security
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
+from app.internal.audible.languages import clean_language, is_supported_language
 from app.internal.auth.authentication import (
     AnyAuth,
     DetailedUser,
@@ -136,4 +137,31 @@ def change_password(
     session.add(old_user)
     session.commit()
 
+    return Response(status_code=204)
+
+
+class UpdateLanguageRequest(BaseModel):
+    language: str = Field(
+        description="Preferred language of the Audible catalog, empty for any language"
+    )
+
+
+@router.put("/language", status_code=204)
+def update_language(
+    body: UpdateLanguageRequest,
+    session: Annotated[Session, Depends(get_session)],
+    user: Annotated[DetailedUser, Security(AnyAuth())],
+):
+    """Sets the language that catalog results are filtered to for the current user."""
+    language = clean_language(body.language)
+    if language is not None and not is_supported_language(language):
+        raise HTTPException(status_code=400, detail="Unsupported language")
+
+    db_user = session.get(User, user.username)
+    if not db_user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    db_user.language = language
+    session.add(db_user)
+    session.commit()
     return Response(status_code=204)

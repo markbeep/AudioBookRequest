@@ -56,6 +56,7 @@ class AudibleProduct(BaseModel):
     release_date: str
     title: str
     subtitle: str | None = None
+    language: str | None = None
 
     def to_audiobook(self) -> Audiobook:
         cover_image = self.product_images.get("500")
@@ -80,9 +81,15 @@ class AudibleProduct(BaseModel):
         )
 
 
+def _matches_language(product: AudibleProduct, language: str | None) -> bool:
+    if language is None:
+        return True
+    return (product.language or "").lower() == language
+
+
 class _Response(BaseModel, metaclass=ABCMeta):
     @abstractmethod
-    def audiobooks(self) -> list[Audiobook]:
+    def audiobooks(self, language: str | None = None) -> list[Audiobook]:
         pass
 
 
@@ -90,21 +97,29 @@ class AudibleSearchResponse(_Response):
     products: list[AudibleProduct]
 
     @override
-    def audiobooks(self) -> list[Audiobook]:
-        return [product.to_audiobook() for product in self.products]
+    def audiobooks(self, language: str | None = None) -> list[Audiobook]:
+        return [
+            product.to_audiobook()
+            for product in self.products
+            if _matches_language(product, language)
+        ]
 
 
 class AudibleSimilarResponse(_Response):
     similar_products: list[AudibleProduct]
 
     @override
-    def audiobooks(self) -> list[Audiobook]:
-        return [sim.to_audiobook() for sim in self.similar_products]
+    def audiobooks(self, language: str | None = None) -> list[Audiobook]:
+        return [
+            sim.to_audiobook()
+            for sim in self.similar_products
+            if _matches_language(sim, language)
+        ]
 
 
 class AudibleSingleResponse(_Response):
     product: AudibleProduct
 
     @override
-    def audiobooks(self) -> list[Audiobook]:
+    def audiobooks(self, language: str | None = None) -> list[Audiobook]:
         return [self.product.to_audiobook()]
