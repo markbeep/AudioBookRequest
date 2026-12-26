@@ -88,6 +88,13 @@
             <span class="opacity-60">+{{ book.authors | length - 2 }} more</span>
         {% endif %}
     </div>
+    {% if book.narrators %}
+        <div class="text-xs font-semibold line-clamp-2"
+             title="Read by: {{ book.narrators | join(", ") }}">
+            <span class="opacity-60">read by</span>
+            {{ book.narrators | join(", ") }}
+        </div>
+    {% endif %}
     <!-- Runtime -->
     {% if book.runtime_length_hrs %}
         <div class="text-xs opacity-60 mt-1">
