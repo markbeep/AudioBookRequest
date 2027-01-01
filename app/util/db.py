@@ -33,7 +33,10 @@ else:
 
     # WAL lets readers proceed while a write is in flight. It is stored in the
     # database file, so setting it once is enough.
-    pathlib.Path(sqlite_path).parent.mkdir(parents=True, exist_ok=True)
+    # The database holds every secret in plaintext, so keep it private.
+    pathlib.Path(sqlite_path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    # an existing database keeps its mode, so backup tools that read it keep working
+    new_database = not pathlib.Path(sqlite_path).exists()
     with engine.connect() as conn:
         try:
             conn.exec_driver_sql("PRAGMA journal_mode=WAL")
@@ -41,6 +44,13 @@ else:
             # Some network filesystems do not support WAL; the busy timeout
             # still serializes writers there.
             pass
+    if new_database:
+        for suffix in ("", "-wal", "-shm"):
+            try:
+                pathlib.Path(sqlite_path + suffix).chmod(0o600)
+            except OSError:
+                # missing sibling, read-only or foreign-owned mount: not fatal
+                pass
 
 
 def get_session():

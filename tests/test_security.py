@@ -1446,3 +1446,32 @@ def test_indexer_file_must_be_regular_and_small(
     _ = path.write_text(json.dumps({"MyAnonamouse": {"mam_session_id": "from-file"}}))
     assert "Configuration file updated" in _read_indexer_file(admin_client, str(path))
     assert db.exec(select(Config).where(Config.value == "from-file")).first()
+
+
+def _import_db(config_dir: Path) -> None:
+    env = os.environ | {
+        "ABR_APP__CONFIG_DIR": str(config_dir),
+        "ABR_DB__SQLITE_PATH": "db.sqlite",
+    }
+    result = subprocess.run(
+        [sys.executable, "-c", "import app.util.db"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_sqlite_database_is_private(tmp_path: Path) -> None:
+    config_dir = tmp_path / "config"
+    _import_db(config_dir)
+    assert (config_dir / "db.sqlite").stat().st_mode & 0o777 == 0o600
+    assert config_dir.stat().st_mode & 0o777 == 0o700
+
+    existing = tmp_path / "existing"
+    existing.mkdir()
+    (existing / "db.sqlite").touch(mode=0o644)
+    (existing / "db.sqlite").chmod(0o644)
+    _import_db(existing)
+    assert (existing / "db.sqlite").stat().st_mode & 0o777 == 0o644
