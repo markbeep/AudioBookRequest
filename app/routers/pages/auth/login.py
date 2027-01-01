@@ -14,9 +14,10 @@ from app.internal.auth.authentication import (
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.auth.oidc_config import InvalidOIDCConfiguration, oidc_config
+from app.internal.env_settings import Settings
 from app.util.db import get_session
 from app.util.log import logger
-from app.util.redirect import BaseUrlRedirectResponse
+from app.util.redirect import BaseUrlRedirectResponse, safe_redirect_path
 from app.util.templates import catalog_response
 from app.util.toast import ToastException
 
@@ -30,6 +31,7 @@ async def login(
     redirect_uri: str = "/",
     backup: bool = False,
 ):
+    redirect_uri = safe_redirect_path(redirect_uri)
     login_type = auth_config.get(session, "login_type")
     if login_type in [LoginTypeEnum.basic, LoginTypeEnum.none]:
         return BaseUrlRedirectResponse(redirect_uri)
@@ -120,5 +122,8 @@ def login_access_token(
     # enforce a refresh and redirect on the client side
     return Response(
         status_code=status.HTTP_200_OK,
-        headers={"HX-Redirect": redirect_uri},
+        headers={
+            "HX-Redirect": Settings().app.base_url.rstrip("/")
+            + safe_redirect_path(redirect_uri)
+        },
     )

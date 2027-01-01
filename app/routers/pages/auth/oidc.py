@@ -26,6 +26,7 @@ from app.util.censor import censor
 from app.util.connection import USER_AGENT, get_connection
 from app.util.db import get_session
 from app.util.log import logger
+from app.util.redirect import safe_redirect_path
 from app.util.templates import catalog_response
 
 router = APIRouter(prefix="/oidc")
@@ -177,7 +178,7 @@ async def login_oidc(
             and "redirect_uri" in decoded
             and isinstance(decoded["redirect_uri"], str)
         ):
-            redirect_uri = decoded["redirect_uri"]
+            redirect_uri = safe_redirect_path(decoded["redirect_uri"])
         else:
             redirect_uri = "/"
     else:

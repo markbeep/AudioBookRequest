@@ -21,3 +21,17 @@ class BaseUrlRedirectResponse(RedirectResponse):
             url=url,
             status_code=status_code,
         )
+
+
+def safe_redirect_path(target: str) -> str:
+    """Return target if it is a local path, otherwise "/"."""
+    # Browsers read "\" as "/" and drop tabs and newlines, so "/\host" and
+    # "/<tab>/host" would leave the site like "//host" does.
+    if (
+        target.startswith("/")
+        and not target.startswith("//")
+        and "\\" not in target
+        and all(ord(c) >= 0x20 for c in target)
+    ):
+        return target
+    return "/"
