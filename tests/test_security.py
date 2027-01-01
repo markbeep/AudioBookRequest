@@ -1,6 +1,7 @@
 import hashlib
 import time
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import jwt
 import pytest
@@ -107,11 +108,8 @@ def test_oidc_callback_rejects_unsafe_redirect(
 ) -> None:
     _ = oidc_service
     auth_config.set_login_type(db, LoginTypeEnum.oidc)
-    state = jwt.encode(
-        {"redirect_uri": "javascript:alert(1)"},
-        auth_config.get_auth_secret(db),
-        algorithm="HS256",
-    )
+    state = _oidc_state(db, redirect_uri="javascript:alert(1)")
+    anon_client.cookies.set("oidc_state", "n")
     response = anon_client.get("/auth/oidc", params={"code": "abc", "state": state})
     assert response.status_code == 200, response.text
     assert "javascript:" not in response.text
@@ -290,8 +288,29 @@ def test_oidc_callback_disabled_unless_oidc_login(
     assert db.get(User, "oidc-user") is None
 
 
+def _oidc_state(
+    db: Session, nonce: str = "n", exp_in: int = 600, redirect_uri: str = "/"
+) -> str:
+    return jwt.encode(
+        {"redirect_uri": redirect_uri, "nonce": nonce, "exp": time.time() + exp_in},
+        auth_config.get_auth_secret(db),
+        algorithm="HS256",
+    )
+
+
+def _start_oidc_login(client: TestClient) -> str:
+    response = client.get("/auth/login", follow_redirects=False)
+    assert response.status_code == 302, response.text
+    return parse_qs(urlsplit(response.headers["location"]).query)["state"][0]
+
+
+def _oidc_callback(client: TestClient, state: str | None):
+    params = {"code": "abc"} | ({"state": state} if state else {})
+    return client.get("/auth/oidc", params=params, follow_redirects=False)
+
+
 def _oidc_login(client: TestClient):
-    return client.get("/auth/oidc", params={"code": "abc"}, follow_redirects=False)
+    return _oidc_callback(client, _start_oidc_login(client))
 
 
 def _oidc_sub(db: Session, username: str) -> str | None:
@@ -351,3 +370,36 @@ def test_oidc_new_user_gets_subject_and_endpoint_change_clears_it(
     response = admin_client.patch("/api/settings/security", json=body)
     assert response.status_code == 204, response.text
     assert _oidc_sub(db, "oidc-user") is None
+
+
+def test_oidc_state_is_bound_to_browser(
+    anon_client: TestClient, db: Session, oidc_service: MockServer
+) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
+    response = anon_client.get("/auth/login", follow_redirects=False)
+    cookie = response.headers["set-cookie"].lower()
+    assert "oidc_state=" in cookie and "httponly" in cookie
+    assert "samesite=lax" in cookie and "max-age=600" in cookie
+
+    def refused(client: TestClient, state: str | None) -> None:
+        response = _oidc_callback(client, state)
+        assert response.status_code == 302
+        assert response.headers["location"].startswith("/auth/oidc/invalid")
+        assert "session" not in client.cookies
+
+    victim = TestClient(app.main.app, raise_server_exceptions=False)
+    _ = _start_oidc_login(victim)
+    refused(victim, None)
+    refused(victim, _start_oidc_login(anon_client))
+    refused(TestClient(app.main.app), _start_oidc_login(anon_client))
+    expired = TestClient(app.main.app)
+    expired.cookies.set("oidc_state", "n")
+    refused(expired, _oidc_state(db, exp_in=-60))
+    assert not oidc_service.requests_to("/oidc/token")
+    assert db.get(User, "oidc-user") is None
+
+    response = _oidc_callback(anon_client, _start_oidc_login(anon_client))
+    assert response.status_code == 200, response.text
+    assert "session" in anon_client.cookies
+    assert "oidc_state" not in anon_client.cookies
+    assert db.get(User, "oidc-user") is not None

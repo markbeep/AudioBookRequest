@@ -48,6 +48,29 @@ async def login_oidc(
     if auth_config.get_login_type(session) != LoginTypeEnum.oidc:
         return Response(status_code=status.HTTP_404_NOT_FOUND)
 
+    if not state:
+        raise InvalidOIDCConfiguration("Missing state")
+    try:
+        decoded = cast(
+            dict[str, object],
+            jwt.decode(
+                state,
+                auth_config.get_auth_secret(session),
+                algorithms=["HS256"],
+                options={"require": ["exp", "nonce"]},
+            ),
+        )
+    except jwt.InvalidTokenError as e:
+        raise InvalidOIDCConfiguration("Invalid or expired state") from e
+    nonce = decoded["nonce"]
+    cookie_nonce = request.cookies.get("oidc_state")
+    if (
+        not isinstance(nonce, str)
+        or not cookie_nonce
+        or not secrets.compare_digest(nonce.encode(), cookie_nonce.encode())
+    ):
+        raise InvalidOIDCConfiguration("State does not match this browser")
+
     token_endpoint = oidc_config.get(session, "oidc_token_endpoint")
     userinfo_endpoint = oidc_config.get(session, "oidc_userinfo_endpoint")
     client_id = oidc_config.get(session, "oidc_client_id")
@@ -180,32 +203,19 @@ async def login_oidc(
     request.session["sub"] = username
     request.session["exp"] = expires
 
-    if state:
-        decoded = cast(
-            object,
-            jwt.decode(
-                state,
-                auth_config.get_auth_secret(session),
-                algorithms=["HS256"],
-            ),
-        )
-        if (
-            isinstance(decoded, dict)
-            and "redirect_uri" in decoded
-            and isinstance(decoded["redirect_uri"], str)
-        ):
-            redirect_uri = safe_redirect_path(decoded["redirect_uri"])
-        else:
-            redirect_uri = "/"
-    else:
-        redirect_uri = "/"
+    redirect_uri = decoded.get("redirect_uri")
+    redirect_uri = (
+        safe_redirect_path(redirect_uri) if isinstance(redirect_uri, str) else "/"
+    )
 
     # NOTE: We can't redirect server side, because that results in an infinite loop.
     # The session token is never correctly set causing any other endpoint to
     # redirect to the login page which in turn starts the OIDC flow again.
     # The redirect page allows for the cookie to properly be set on the browser
     # and then redirects client-side.
-    return catalog_response("Redirect", redirect_uri=redirect_uri)
+    response = catalog_response("Redirect", redirect_uri=redirect_uri)
+    response.delete_cookie("oidc_state", path="/")
+    return response
 
 
 @router.get("/invalid")

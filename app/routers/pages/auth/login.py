@@ -1,3 +1,5 @@
+import secrets
+import time
 from typing import Annotated
 from urllib.parse import urlencode
 
@@ -85,8 +87,13 @@ async def login(
         redirect_scheme=scheme,
     )
 
+    nonce = secrets.token_urlsafe(32)
     state = jwt.encode(
-        {"redirect_uri": redirect_uri},
+        {
+            "redirect_uri": redirect_uri,
+            "nonce": nonce,
+            "exp": int(time.time()) + 600,
+        },
         auth_config.get_auth_secret(session),
         algorithm="HS256",
     )
@@ -98,7 +105,18 @@ async def login(
         "scope": scope,
         "state": state,
     }
-    return BaseUrlRedirectResponse(f"{authorize_endpoint}?" + urlencode(params))
+    response = BaseUrlRedirectResponse(f"{authorize_endpoint}?" + urlencode(params))
+    # the SameSite=Strict session cookie is not sent on the IdP's redirect back
+    response.set_cookie(
+        "oidc_state",
+        nonce,
+        max_age=600,
+        path="/",
+        secure=request.url.scheme == "https",
+        httponly=True,
+        samesite="lax",
+    )
+    return response
 
 
 @router.post("/hx-login")

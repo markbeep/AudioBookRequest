@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
@@ -90,7 +91,9 @@ def test_oidc_flow(
     anon_client: TestClient, db: Session, oidc_service: MockServer
 ) -> None:
     auth_config.set_login_type(db, LoginTypeEnum.oidc)
-    response = anon_client.get("/auth/oidc?code=abc")
+    response = anon_client.get("/auth/login", follow_redirects=False)
+    state = parse_qs(urlsplit(response.headers["location"]).query)["state"][0]
+    response = anon_client.get("/auth/oidc", params={"code": "abc", "state": state})
     assert response.status_code == 200, response.text
     assert oidc_service.requests_to("/oidc/token")
     assert oidc_service.requests_to("/oidc/userinfo")
