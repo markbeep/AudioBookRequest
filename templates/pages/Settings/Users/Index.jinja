@@ -2,6 +2,7 @@
     user: DetailedUser,
     users: Sequence[User],
     is_oidc: bool,
+    languages: dict[str, str],
 #}
 
 <SettingsLayout user={{ user }} page="users" title="Settings - Users">
@@ -39,6 +40,19 @@
            type="password"
            class="input w-full"
            required />
+    <label for="create-language">
+        Language
+    </label>
+    <select id="create-language" name="language" class="select w-full">
+        <option value="" selected>
+            Any language
+        </option>
+        {% for value, label in languages.items() %}
+            <option value="{{ value }}">
+                {{ label }}
+            </option>
+        {% endfor %}
+    </select>
     <label for="select-group">
         Group
     </label>
@@ -58,6 +72,6 @@
     </button>
 </form>
 
-<Settings.Users.List user={{ user }} users={{ users }} />
+<Settings.Users.List user={{ user }} users={{ users }} languages={{ languages }} />
 
 </SettingsLayout>

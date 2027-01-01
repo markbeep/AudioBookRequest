@@ -88,7 +88,9 @@ async def get_user_sims_recommendations(
 
     async def _fetch(asin: str) -> list[_RankedRecommendation]:
         try:
-            books = await list_similar_audible_books(session, client_session, asin)
+            books = await list_similar_audible_books(
+                session, client_session, asin, language=user.language
+            )
             return [
                 _RankedRecommendation(book=b, rank=idx) for idx, b in enumerate(books)
             ]

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Security, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session, func, select
 
+from app.internal.audible.languages import clean_language, is_supported_language
 from app.internal.auth.authentication import (
     AnyAuth,
     DetailedUser,
@@ -20,6 +21,10 @@ class UserResponse(BaseModel):
     username: str = Field(description="Unique username")
     group: GroupEnum = Field(description="User group determining permissions")
     root: bool = Field(description="Whether this is the root admin user")
+    language: str | None = Field(
+        default=None,
+        description="Preferred language of the Audible catalog, null for any language",
+    )
 
     @classmethod
     def from_user(cls, user: User) -> UserResponse:
@@ -27,7 +32,18 @@ class UserResponse(BaseModel):
             username=user.username,
             group=user.group,
             root=user.root,
+            language=user.language,
         )
+
+
+def _parse_language(value: str | None) -> str | None:
+    language = clean_language(value)
+    if language is not None and not is_supported_language(language):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported language",
+        )
+    return language
 
 
 class UserCreate(BaseModel):
@@ -38,6 +54,9 @@ class UserCreate(BaseModel):
     )
     root: bool = Field(False, description="Whether to create as root admin user")
     extra_data: str | None = Field(None, description="Optional extra data for the user")
+    language: str | None = Field(
+        None, description="Preferred language of the Audible catalog"
+    )
 
 
 class UserUpdate(BaseModel):
@@ -46,6 +65,10 @@ class UserUpdate(BaseModel):
     )
     group: GroupEnum | None = Field(None, description="New user group (optional)")
     extra_data: str | None = Field(None, description="Optional extra data for the user")
+    language: str | None = Field(
+        None,
+        description="Preferred language of the Audible catalog, empty for any language",
+    )
 
 
 class UsersListResponse(BaseModel):
@@ -144,6 +167,7 @@ def create_new_user(
         root=user_data.root,
         extra_data=user_data.extra_data,
     )
+    user.language = _parse_language(user_data.language)
 
     session.add(user)
     session.commit()
@@ -202,6 +226,9 @@ def update_user(
 
     if user_data.group is not None:
         user.group = user_data.group
+
+    if user_data.language is not None:
+        user.language = _parse_language(user_data.language)
 
     session.add(user)
     session.commit()

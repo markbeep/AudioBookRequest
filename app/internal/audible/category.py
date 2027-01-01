@@ -17,6 +17,7 @@ async def list_combined_audible_books(
     num_results: int = 20,
     audible_region: audible_region_type | None = None,
     exclude_requested_username: str | None = None,
+    language: str | None = None,
 ) -> list[AudiobookWithRequests]:
     all_books: list[Audiobook] = []
     if not search_terms:
@@ -44,6 +45,7 @@ async def list_combined_audible_books(
                 num_results=books_per_term,
                 page=0,
                 audible_region=audible_region,
+                language=language,
             )
 
             # Add unique books only
@@ -89,6 +91,7 @@ async def list_category_audible_books(
     client_session: ClientSession,
     audible_region: audible_region_type | None = None,
     excluded_requested_username: str | None = None,
+    language: str | None = None,
 ) -> dict[str, list[AudiobookWithRequests]]:
     categories = {
         "trending": ["trending", "viral", "popular now", "hot"],
@@ -114,6 +117,7 @@ async def list_category_audible_books(
             categories[category_name],
             audible_region=audible_region,
             exclude_requested_username=excluded_requested_username,
+            language=language,
         )
 
         recommendations[category_name] = books

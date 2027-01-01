@@ -35,6 +35,7 @@ class CacheQuery(BaseModel, frozen=True):
     num_results: int
     page: int
     audible_region: audible_region_type
+    language: str | None = None
 
 
 class CacheResult[T](BaseModel, frozen=True):
@@ -135,6 +136,7 @@ async def search_audible_books(
     num_results: int = 20,
     page: int = 0,
     audible_region: audible_region_type | None = None,
+    language: str | None = None,
 ) -> list[Audiobook]:
     """
     https://audible.readthedocs.io/en/latest/misc/external_api.html#get--1.0-catalog-products
@@ -144,11 +146,13 @@ async def search_audible_books(
     """
     if audible_region is None:
         audible_region = get_region_from_settings()
+    language = language.lower() if language else None
     cache_key = CacheQuery(
         query=query,
         num_results=num_results,
         page=page,
         audible_region=audible_region,
+        language=language,
     )
     cache_result = search_cache.get(cache_key)
 
@@ -185,7 +189,7 @@ async def search_audible_books(
         return []
 
     # do not fetch book results we already have locally
-    books = audible_response.audiobooks()
+    books = audible_response.audiobooks(language)
 
     logger.debug(
         "Search results fetched",

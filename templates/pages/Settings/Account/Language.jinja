@@ -1,0 +1,32 @@
+{#def
+    language: str | None,
+    languages: dict[str, str],
+#}
+
+<form id="language-form"
+      class="flex flex-col gap-2"
+      hx-post="{{ base_url }}/settings/account/hx-language"
+      hx-target="this">
+    <h2 class="text-lg">
+        Language
+    </h2>
+    <p class="opacity-60 text-sm">
+        Only show search results, categories and recommendations in this language.
+    </p>
+    <label for="language">
+        Language
+    </label>
+    <select id="language" name="language" class="select w-full">
+        <option value="" {% if not language %}selected{% endif %}>
+            Any language
+        </option>
+        {% for value, label in languages.items() %}
+            <option value="{{ value }}" {% if language == value %}selected{% endif %}>
+                {{ label }}
+            </option>
+        {% endfor %}
+    </select>
+    <button name="submit" class="btn btn-primary" type="submit">
+        Save language
+    </button>
+</form>
