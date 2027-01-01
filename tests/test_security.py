@@ -12,6 +12,7 @@ from app.internal.auth import session_middleware
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.util import fetch_js
+from tests.http import as_dict, json_list, json_object
 from tests.mock_services import MockServer
 
 
@@ -187,3 +188,32 @@ def test_session_options_are_not_read_on_every_request(
     assert _is_logged_in(cookie)
     monkeypatch.setattr(session_middleware, "REFRESH_SECONDS", 0)
     assert not _is_logged_in(cookie)
+
+
+def _create_api_key(client: TestClient, name: str = "key") -> str:
+    response = client.post("/api/settings/account/api-keys", json={"name": name})
+    assert response.status_code == 200, response.text
+    return str(json_object(response)["key"])
+
+
+def _bearer_status(client: TestClient, key: str) -> int:
+    return client.get(
+        "/api/users/me", headers={"Authorization": f"Bearer {key}"}
+    ).status_code
+
+
+def test_disabled_api_key_is_rejected(
+    trusted_client: TestClient, anon_client: TestClient
+) -> None:
+    key = _create_api_key(trusted_client)
+    kid = as_dict(json_list(trusted_client.get("/api/settings/account/api-keys"))[0])[
+        "id"
+    ]
+    toggle = f"/api/settings/account/api-keys/{kid}/toggle"
+    assert _bearer_status(anon_client, key) == 200
+
+    assert trusted_client.patch(toggle).status_code == 204
+    assert _bearer_status(anon_client, key) == 401
+
+    assert trusted_client.patch(toggle).status_code == 204
+    assert _bearer_status(anon_client, key) == 200

@@ -164,7 +164,7 @@ class APIKeyAuth(SecurityBase):
         return user
 
     def _authenticate_api_key(self, session: Session, key: str) -> User | None:
-        api_keys = session.exec(select(APIKey)).all()
+        api_keys = session.exec(select(APIKey).where(APIKey.enabled)).all()
 
         for api_key in api_keys:
             try:
