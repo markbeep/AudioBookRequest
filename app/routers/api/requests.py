@@ -76,12 +76,12 @@ class DownloadSourceBody(BaseModel):
 
 
 class ManualRequest(BaseModel):
-    title: str
-    author: str
-    narrator: str | None = None
-    subtitle: str | None = None
-    publish_date: str | None = None
-    info: str | None = None
+    title: str = Field(max_length=500)
+    author: str = Field(max_length=500)
+    narrator: str | None = Field(default=None, max_length=500)
+    subtitle: str | None = Field(default=None, max_length=500)
+    publish_date: str | None = Field(default=None, max_length=50)
+    info: str | None = Field(default=None, max_length=5000)
 
 
 class AdminNote(BaseModel):
@@ -428,12 +428,12 @@ async def refresh_source(
     asin_or_uuid: str,
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
-    user: Annotated[DetailedUser, Security(AnyAuth())],
+    admin_user: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
     force_refresh: Annotated[
         bool, Query(description="Ignore cached sources and query Prowlarr again.")
     ] = False,
 ):
-    _ = user
+    _ = admin_user
     if get_download_backend(session) == "chaptarr":
         raise HTTPException(
             status_code=400,

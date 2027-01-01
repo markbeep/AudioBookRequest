@@ -37,7 +37,9 @@ class UserCreate(BaseModel):
     group: GroupEnum = Field(
         GroupEnum.untrusted, description="User group (untrusted, trusted, admin)"
     )
-    extra_data: str | None = Field(None, description="Optional extra data for the user")
+    extra_data: str | None = Field(
+        None, max_length=1000, description="Optional extra data for the user"
+    )
 
     @field_validator("username")
     @classmethod
@@ -50,7 +52,9 @@ class UserUpdate(BaseModel):
         None, min_length=1, description="New password (optional)"
     )
     group: GroupEnum | None = Field(None, description="New user group (optional)")
-    extra_data: str | None = Field(None, description="Optional extra data for the user")
+    extra_data: str | None = Field(
+        None, max_length=1000, description="Optional extra data for the user"
+    )
 
 
 class UsersListResponse(BaseModel):

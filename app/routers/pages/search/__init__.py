@@ -30,8 +30,8 @@ async def read_search(
     session: Annotated[Session, Depends(get_session)],
     user: Annotated[DetailedUser, Security(ABRAuth())],
     query: Annotated[str | None, Query(alias="q")] = None,
-    num_results: int = 20,
-    page: int = 0,
+    num_results: Annotated[int, Query(ge=1, le=100)] = 20,
+    page: Annotated[int, Query(ge=0)] = 0,
     region: audible_region_type | None = None,
 ):
     if region is None:

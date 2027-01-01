@@ -31,10 +31,13 @@ from app.internal.models import (
     ManualBookRequest,
     User,
 )
+from app.internal.recommendations import user_recommendations
 from app.util import fetch_js
+from app.util.cache import SimpleCache
 from app.util.db import engine
 from app.util.log import snapshot_logs
 from tests.conftest import _basic  # pyright: ignore[reportPrivateUsage]
+from tests.constants import ASIN
 from tests.http import as_dict, json_list, json_object
 from tests.mock_services import MockServer
 
@@ -986,3 +989,70 @@ def test_usernames_with_slash_are_encoded_in_user_list(
     assert "/settings/users/hx-delete/a%2Fb" in response.text
     assert "/settings/users/hx-update/a%2Fb" in response.text
     assert "hx-update/a/b" not in response.text
+
+
+def _untrusted_client() -> TestClient:
+    return TestClient(
+        app.main.app,
+        headers=_basic("untrusted", "untrustedpass"),
+        raise_server_exceptions=False,
+    )
+
+
+def test_seed_asins_are_capped(
+    admin_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lookups: list[str] = []
+
+    async def fake_sims(_session: Session, _client: object, asin: str) -> list[object]:
+        lookups.append(asin)
+        return []
+
+    monkeypatch.setattr(user_recommendations, "list_similar_audible_books", fake_sims)
+    seeds = ",".join(f"B{i:09d}" for i in range(50))
+    response = admin_client.get(
+        "/api/recommendations/user", params={"seed_asins": seeds}
+    )
+    assert response.status_code == 200, response.text
+    assert 0 < len(lookups) <= 20
+
+
+def test_untrusted_cannot_refresh_sources(prowlarr: MockServer) -> None:
+    response = _untrusted_client().post(f"/api/requests/{ASIN}/refresh")
+    assert response.status_code in (401, 403)
+    assert prowlarr.requests_to("/prowlarr/api/v1/search") == []
+
+
+def test_manual_request_fields_are_capped(trusted_client: TestClient) -> None:
+    response = trusted_client.post(
+        "/api/requests/manual", json={"title": "x" * 501, "author": "a"}
+    )
+    assert response.status_code == 422
+    response = trusted_client.post(
+        "/search/manual/hx-add", data={"title": "x" * 501, "author": "a"}
+    )
+    assert response.status_code == 422
+
+
+def test_numeric_query_parameters_are_bounded(admin_client: TestClient) -> None:
+    for path in ("/api/recommendations/recent", "/hx-recent"):
+        response = admin_client.get(path, params={"days_back": 999999999999})
+        assert response.status_code == 422, path
+    assert admin_client.get("/api/search", params={"num_results": 0}).status_code == 422
+    assert admin_client.get("/api/search", params={"page": -1}).status_code == 422
+    response = admin_client.get("/api/recommendations/popular", params={"limit": 101})
+    assert response.status_code == 422
+    for path in ("/api/recommendations/popular", "/hx-popular"):
+        response = admin_client.get(path, params={"min_requests": 99999999999999999999})
+        assert response.status_code == 422, path
+    response = admin_client.get("/api/recommendations/user", params={"offset": -1})
+    assert response.status_code == 422
+
+
+def test_simple_cache_is_bounded() -> None:
+    cache = SimpleCache[int, int]()
+    for i in range(1001):
+        cache.set(i, i)
+    assert len(cache.get_all(60)) == 1000
+    assert cache.get(60, 0) is None
+    assert cache.get(60, 1000) == 1000

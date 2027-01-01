@@ -14,6 +14,7 @@ from app.internal.audible.types import (
     get_region_from_settings,
 )
 from app.internal.models import Audiobook
+from app.util.cache import bounded_set
 from app.util.log import logger
 
 
@@ -99,5 +100,7 @@ async def list_similar_audible_books(
         except Exception:
             ordered = []
 
-    sims_cache[cache_key] = CacheResult(value=ordered, timestamp=time.time())
+    bounded_set(
+        sims_cache, cache_key, CacheResult(value=ordered, timestamp=time.time())
+    )
     return ordered

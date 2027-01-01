@@ -5,6 +5,16 @@ from sqlmodel import Session, select
 
 from app.internal.models import Config
 
+MAX_CACHE_ENTRIES = 1000
+
+
+def bounded_set[K, V](cache: dict[K, V], key: K, value: V) -> None:
+    """Insert into an in-memory cache, evicting the oldest entries past the cap."""
+    _ = cache.pop(key, None)
+    while len(cache) >= MAX_CACHE_ENTRIES:
+        _ = cache.pop(next(iter(cache)), None)
+    cache[key] = value
+
 
 class SimpleCache[VT, *KTs]:
     def __init__(self) -> None:
@@ -30,7 +40,7 @@ class SimpleCache[VT, *KTs]:
         }
 
     def set(self, sources: VT, *query: *KTs):
-        self._cache[query] = (int(time.time()), sources)
+        bounded_set(self._cache, query, (int(time.time()), sources))
 
     def flush(self):
         self._cache = {}

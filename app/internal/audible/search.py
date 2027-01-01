@@ -15,6 +15,7 @@ from app.internal.audible.types import (
     get_region_from_settings,
 )
 from app.internal.models import Audiobook, AudiobookRequest
+from app.util.cache import bounded_set
 from app.util.log import logger
 
 
@@ -121,9 +122,10 @@ async def get_search_suggestions(
         return []
 
     titles = [item.model.title for item in suggestions.model.items if item.model.title]
-    search_suggestions_cache[query] = CacheResult(
-        value=titles,
-        timestamp=time.time(),
+    bounded_set(
+        search_suggestions_cache,
+        query,
+        CacheResult(value=titles, timestamp=time.time()),
     )
 
     return titles
@@ -194,9 +196,8 @@ async def search_audible_books(
         total_results=len(audible_response.products),
     )
 
-    search_cache[cache_key] = CacheResult(
-        value=books,
-        timestamp=time.time(),
+    bounded_set(
+        search_cache, cache_key, CacheResult(value=books, timestamp=time.time())
     )
 
     # clean up cache slightly

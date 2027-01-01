@@ -41,13 +41,13 @@ async def read_manual(
 async def add_manual(
     session: Annotated[Session, Depends(get_session)],
     background_task: BackgroundTasks,
-    title: Annotated[str, Form()],
-    author: Annotated[str, Form()],
+    title: Annotated[str, Form(max_length=500)],
+    author: Annotated[str, Form(max_length=500)],
     user: Annotated[DetailedUser, Security(ABRAuth())],
-    narrator: Annotated[str | None, Form()] = None,
-    subtitle: Annotated[str | None, Form()] = None,
-    publish_date: Annotated[str | None, Form()] = None,
-    info: Annotated[str | None, Form()] = None,
+    narrator: Annotated[str | None, Form(max_length=500)] = None,
+    subtitle: Annotated[str | None, Form(max_length=500)] = None,
+    publish_date: Annotated[str | None, Form(max_length=50)] = None,
+    info: Annotated[str | None, Form(max_length=5000)] = None,
     id: uuid.UUID | None = None,
 ):
     req_body = ManualRequest(

@@ -66,7 +66,7 @@ async def get_user_recommendations(
     client_session: Annotated[ClientSession, Depends(get_connection)],
     user: Annotated[DetailedUser, Security(ABRAuth())],
     seed_asins: Annotated[list[str] | None, Query(alias="seed_asins")] = None,
-    limit: int = 20,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     result = await api_get_user_recommendations(
         session=session,
@@ -93,8 +93,8 @@ async def get_user_recommendations(
 async def get_popular_recommendations(
     session: Annotated[Session, Depends(get_session)],
     user: Annotated[DetailedUser, Security(ABRAuth())],
-    min_requests: int = 1,
-    limit: int = 10,
+    min_requests: Annotated[int, Query(ge=1, le=1000000)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
     exclude_fulfilled: bool = True,
 ):
     result = await api_get_popular_recommendations(
@@ -159,8 +159,8 @@ class _AudiobookReasonWrapper(BaseModel):
 async def get_recently_requested_recommendations(
     session: Annotated[Session, Depends(get_session)],
     user: Annotated[DetailedUser, Security(ABRAuth())],
-    limit: int = 10,
-    days_back: int = 30,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    days_back: Annotated[int, Query(ge=1, le=3650)] = 30,
     exclude_fulfilled: bool = True,
 ):
     result = await api_get_recently_requested_recommendations(
@@ -193,7 +193,7 @@ async def get_fallback_recommendations(
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
     user: Annotated[DetailedUser, Security(ABRAuth())],
-    limit: int = 10,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
     audible_region: audible_region_type | None = None,
 ):
     """Get fallback popular recommendations from Audible search. Does not take into account user history or preference."""
@@ -230,7 +230,7 @@ async def get_popular_authors_recommendations(
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
     user: Annotated[DetailedUser, Security(ABRAuth())],
-    limit: int = 10,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
     exclude_fulfilled: bool = True,
     audible_region: audible_region_type | None = None,
     personal_favorites: bool = True,
@@ -268,7 +268,7 @@ async def get_popular_narrators_recommendations(
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
     user: Annotated[DetailedUser, Security(ABRAuth())],
-    limit: int = 10,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
     exclude_fulfilled: bool = True,
     audible_region: audible_region_type | None = None,
     personal_favorites: bool = True,

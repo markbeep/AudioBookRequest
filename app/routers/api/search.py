@@ -32,8 +32,10 @@ async def search_books(
         str | None,
         Query(alias="q", description="Search term (title, author, narrator)."),
     ] = None,
-    num_results: Annotated[int, Query(description="Number of results to return.")] = 20,
-    page: Annotated[int, Query(description="Page number, starting at 0.")] = 0,
+    num_results: Annotated[
+        int, Query(ge=1, le=100, description="Number of results to return.")
+    ] = 20,
+    page: Annotated[int, Query(ge=0, description="Page number, starting at 0.")] = 0,
     region: Annotated[
         audible_region_type | None,
         Query(description="Audible region. Defaults to the configured region."),

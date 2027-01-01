@@ -34,6 +34,10 @@ def _resolve_exclude_fulfilled(
     return exclude_fulfilled if exclude_downloaded is None else exclude_downloaded
 
 
+# each seed costs up to two Audible requests
+MAX_SEED_ASINS = 20
+
+
 def parse_seed_asins(seed_asins: list[str] | None) -> list[str] | None:
     """Accept both repeated `seed_asins` params and one comma-separated value."""
     if seed_asins is None:
@@ -43,7 +47,7 @@ def parse_seed_asins(seed_asins: list[str] | None) -> list[str] | None:
         for value in seed_asins
         for asin in value.split(",")
         if asin.strip()
-    ]
+    ][:MAX_SEED_ASINS]
 
 
 @router.get("/user", response_model=UserSimsRecommendation)
@@ -59,9 +63,12 @@ async def get_user_recommendations(
         ),
     ] = None,
     limit: Annotated[
-        int, Query(description="Maximum number of recommendations to return.")
+        int,
+        Query(ge=1, le=100, description="Maximum number of recommendations to return."),
     ] = 20,
-    offset: Annotated[int, Query(description="Number of recommendations to skip.")] = 0,
+    offset: Annotated[
+        int, Query(ge=0, description="Number of recommendations to skip.")
+    ] = 0,
 ) -> UserSimsRecommendation:
     recommendations = await get_user_sims_recommendations(
         session=session,
@@ -78,8 +85,8 @@ async def get_user_recommendations(
 async def get_popular_recommendations(
     session: Annotated[Session, Depends(get_session)],
     user: Annotated[DetailedUser, Security(AnyAuth())],
-    min_requests: int = 1,
-    limit: int = 10,
+    min_requests: Annotated[int, Query(ge=1, le=1000000)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
     exclude_fulfilled: Annotated[
         bool, Query(description="Exclude requests that are already fulfilled.")
     ] = True,
@@ -106,8 +113,8 @@ async def get_popular_recommendations(
 async def get_recently_requested_recommendations(
     session: Annotated[Session, Depends(get_session)],
     user: Annotated[DetailedUser, Security(AnyAuth())],
-    limit: int = 10,
-    days_back: int = 30,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+    days_back: Annotated[int, Query(ge=1, le=3650)] = 30,
     exclude_fulfilled: Annotated[
         bool, Query(description="Exclude requests that are already fulfilled.")
     ] = True,
@@ -135,7 +142,7 @@ async def get_fallback_recommendations(
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
     user: Annotated[DetailedUser, Security(AnyAuth())],
-    limit: int = 10,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
     audible_region: audible_region_type | None = None,
 ) -> list[AudiobookWithRequests]:
     """Get fallback popular recommendations from Audible search. Does not take into account user history or preference."""
@@ -188,7 +195,7 @@ async def get_popular_authors_recommendations(
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
     user: Annotated[DetailedUser, Security(AnyAuth())],
-    limit: int = 10,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
     exclude_fulfilled: Annotated[
         bool, Query(description="Exclude requests that are already fulfilled.")
     ] = True,
@@ -227,7 +234,7 @@ async def get_popular_narrators_recommendations(
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
     user: Annotated[DetailedUser, Security(AnyAuth())],
-    limit: int = 10,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
     exclude_fulfilled: Annotated[
         bool, Query(description="Exclude requests that are already fulfilled.")
     ] = True,

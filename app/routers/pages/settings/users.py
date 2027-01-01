@@ -112,7 +112,7 @@ def update_user(
     session: Annotated[Session, Depends(get_session)],
     admin_user: Annotated[DetailedUser, Security(ABRAuth(GroupEnum.admin))],
     group: Annotated[GroupEnum | None, Form()] = None,
-    extra_data: Annotated[str | None, Form()] = None,
+    extra_data: Annotated[str | None, Form(max_length=1000)] = None,
 ):
     try:
         api_update_user(

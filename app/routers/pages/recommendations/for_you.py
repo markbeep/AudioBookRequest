@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from aiohttp import ClientSession
-from fastapi import APIRouter, Depends, Security
+from fastapi import APIRouter, Depends, Query, Security
 from sqlmodel import Session
 
 from app.internal.audible.types import get_region_from_settings
@@ -22,8 +22,8 @@ async def get_for_you_recommendations(
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
     user: Annotated[DetailedUser, Security(ABRAuth())],
-    page: int = 1,
-    per_page: int = 10,
+    page: Annotated[int, Query(ge=1)] = 1,
+    per_page: Annotated[int, Query(ge=1, le=100)] = 10,
 ):
     result = await api_get_user_recommendations(
         session=session,
