@@ -24,7 +24,7 @@ class DynamicSessionMiddleware:
         self.app = app
         self._db_options: tuple[str, int] | None = None
         self._read_at = 0.0
-        self._options: tuple[str, int] | None = None
+        self._options: tuple[str, int, bool] | None = None
         self._session_middleware: SessionMiddleware | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -39,13 +39,17 @@ class DynamicSessionMiddleware:
                     auth_config.get_access_token_expiry_minutes(session) * 60,
                 )
             self._read_at = now
-        options = self._db_options
+        options: tuple[str, int, bool] = (
+            *self._db_options,
+            scope.get("scheme") == "https",
+        )
         if self._session_middleware is None or options != self._options:
             self._session_middleware = SessionMiddleware(
                 self.app,
                 options[0],
                 same_site="strict",
                 max_age=options[1],
+                https_only=options[2],
             )
             self._options = options
         return await self._session_middleware(scope, receive, send)

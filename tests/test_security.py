@@ -544,3 +544,39 @@ def test_request_body_is_capped(
     assert response.status_code == 413
     titles = [r.title for r in db.exec(select(ManualBookRequest)).all()]
     assert sorted(titles) == ["Manual Book", "Small"]
+
+
+_CSP = "form-action 'self'; base-uri 'self'; object-src 'none'"
+
+
+def test_security_headers(admin_client: TestClient) -> None:
+    for path in ("/", "/api/users/me"):
+        response = admin_client.get(path)
+        assert response.status_code == 200
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert "X-Frame-Options" not in response.headers
+        assert response.headers["Referrer-Policy"] == "same-origin"
+        assert response.headers["Cache-Control"] == "private"
+        assert response.headers["Content-Security-Policy"] == _CSP
+
+    response = admin_client.get("/static/globals.css")
+    assert response.headers["Cache-Control"] == f"public, max-age={60 * 60 * 24 * 365}"
+    assert "Content-Security-Policy" not in response.headers
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+    response = admin_client.get("/docs")
+    assert response.headers["Content-Security-Policy"] == _CSP
+
+
+def test_session_cookie_secure_over_https(db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.forms)
+    for base_url, secure in (
+        ("https://testserver", True),
+        ("http://testserver", False),
+    ):
+        client = TestClient(app.main.app, base_url=base_url)
+        response = _forms_login(client)
+        assert response.status_code == 200, response.text
+        cookie = response.headers["set-cookie"].lower()
+        assert cookie.startswith("session=")
+        assert ("; secure" in cookie) == secure

@@ -225,6 +225,25 @@ async def throw_toast_exception(
     return response
 
 
+_CONTENT_SECURITY_POLICY = "form-action 'self'; base-uri 'self'; object-src 'none'"
+
+
+@app.middleware("http")
+async def add_security_headers(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[StreamingResponse]],
+):
+    response = await call_next(request)
+    path = request.url.path.removeprefix(Settings().app.base_url.rstrip("/"))
+    headers = response.headers
+    _ = headers.setdefault("X-Content-Type-Options", "nosniff")
+    _ = headers.setdefault("Referrer-Policy", "same-origin")
+    if not path.startswith("/static"):
+        _ = headers.setdefault("Cache-Control", "private")
+        _ = headers.setdefault("Content-Security-Policy", _CONTENT_SECURITY_POLICY)
+    return response
+
+
 app.add_middleware(
     BodySizeLimitMiddleware, max_body_bytes=Settings().app.max_body_bytes
 )
