@@ -27,6 +27,8 @@ async def read_manual(
     book = None
     if id:
         book = session.get(ManualBookRequest, id)
+        if book and not user.is_admin() and book.user_username != user.username:
+            book = None
 
     auto_download = quality_config.get_auto_download(session)
     return catalog_response(

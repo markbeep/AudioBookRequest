@@ -1200,3 +1200,19 @@ def test_auto_download_needs_setting_and_request(
     response = admin_client.post("/api/requests/B00NOREQ/auto-download")
     assert response.status_code == 204, response.text
     assert _prowlarr_searches(prowlarr)
+
+
+def test_manual_request_page_checks_owner(
+    admin_client: TestClient, trusted_client: TestClient, db: Session
+) -> None:
+    request = ManualBookRequest(
+        user_username="trusted", title="Secret Manual Title", authors=["a"]
+    )
+    db.add(request)
+    db.commit()
+    path = f"/search/manual?id={request.id}"
+    response = _untrusted_client().get(path)
+    assert response.status_code == 200
+    assert "Secret Manual Title" not in response.text
+    assert "Secret Manual Title" in trusted_client.get(path).text
+    assert "Secret Manual Title" in admin_client.get(path).text
