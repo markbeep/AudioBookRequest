@@ -1391,7 +1391,9 @@ def test_download_url_secret_is_not_logged(
 def test_upstream_base_url_is_validated(
     admin_client: TestClient, db: Session, url: str
 ) -> None:
-    response = admin_client.put("/api/settings/prowlarr/base-url", json={"base_url": url})
+    response = admin_client.put(
+        "/api/settings/prowlarr/base-url", json={"base_url": url}
+    )
     assert response.status_code == 400, response.text
     response = admin_client.put(
         "/settings/prowlarr/hx-base-url",
@@ -1419,3 +1421,28 @@ def test_upstream_error_body_is_not_returned(
     assert "status 500" in response.text
     assert "INTERNAL-ONLY" in "\n".join(e["message"] for e in snapshot_logs())
 
+
+def _read_indexer_file(client: TestClient, path: str) -> str:
+    response = client.post("/settings/indexers/hx-read-file", data={"file_path": path})
+    assert response.status_code == 200, response.text
+    return response.text
+
+
+def test_indexer_file_must_be_regular_and_small(
+    admin_client: TestClient, db: Session, tmp_path: Path
+) -> None:
+    missing = _read_indexer_file(admin_client, str(tmp_path / "missing.json"))
+    assert "Failed to read file: [Errno 2] No such file or directory" in missing
+    directory = _read_indexer_file(admin_client, str(tmp_path))
+    assert "Failed to read file: not a regular file" in directory
+    big = tmp_path / "big.json"
+    _ = big.write_text(" " * (1024 * 1024 + 1))
+    assert "Failed to read file: larger than 1 MiB" in _read_indexer_file(
+        admin_client, str(big)
+    )
+
+    # outside the config directory
+    path = tmp_path / "indexers.json"
+    _ = path.write_text(json.dumps({"MyAnonamouse": {"mam_session_id": "from-file"}}))
+    assert "Configuration file updated" in _read_indexer_file(admin_client, str(path))
+    assert db.exec(select(Config).where(Config.value == "from-file")).first()

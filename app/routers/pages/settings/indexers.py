@@ -1,4 +1,5 @@
 import json
+import stat
 from collections.abc import Mapping
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal, cast
@@ -27,6 +28,7 @@ from app.util.toast import ToastException
 IndexerConfigKey = Literal["indexers_configuration_file"]
 indexer_config = StringConfigCache[IndexerConfigKey]()
 last_modified = 0
+_MAX_FILE_BYTES = 1024 * 1024
 
 
 async def check_indexer_file_changes():
@@ -60,19 +62,24 @@ async def read_indexer_file(
         return
     try:
         config_path = Path(file_path)
+        file_stat = await config_path.stat()
+        if not stat.S_ISREG(file_stat.st_mode):
+            raise ValueError("not a regular file")
+        if file_stat.st_size > _MAX_FILE_BYTES:
+            raise ValueError("larger than 1 MiB")
         values = cast(object, json.loads(await config_path.read_text()))
-        global last_modified
-        if (lm := (await config_path.stat()).st_mtime) == last_modified:
-            return
-        last_modified = lm
     except Exception as e:
         raise ValueError(f"Failed to read file: {e}")
+    global last_modified
+    if file_stat.st_mtime == last_modified:
+        return
+    last_modified = file_stat.st_mtime
 
     if not isinstance(values, dict):
         raise TypeError("File does not contain a valid JSON object")
 
     for key in values:  # pyright: ignore[reportUnknownVariableType]
-        if isinstance(key, str):
+        if not isinstance(key, str):
             raise TypeError("File contains non-string keys")
     values = cast(Mapping[str, object], values)
 
