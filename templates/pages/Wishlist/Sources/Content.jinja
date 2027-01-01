@@ -78,7 +78,10 @@
                         </th>
                         <td class="w-title">
                             {% if source.info_url %}
-                                <a href="{{ source.info_url }}" class="link">{{ source.title }}</a>
+                                <a href="{{ source.info_url }}"
+                                   class="link"
+                                   target="_blank"
+                                   rel="noopener noreferrer">{{ source.title }}</a>
                             {% else %}
                                 {{ source.title }}
                             {% endif %}

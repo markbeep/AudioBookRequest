@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 from aiohttp import ClientResponse, ClientSession, NonHttpUrlRedirectClientError
 from markupsafe import Markup
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, TypeAdapter, field_validator
 from sqlmodel import Session, select
 from torf import BdecodeError, MetainfoError, ReadError, Torrent
 
@@ -230,6 +230,14 @@ class _ProwlarrResultBase(BaseModel):
     downloadUrl: str | None = None
     magnetUrl: str | None = None
     publishDate: str
+
+    @field_validator("infoUrl")
+    @classmethod
+    def _http_info_url(cls, url: str | None) -> str | None:
+        # rendered as a link, so no javascript: or other schemes
+        if url and urlparse(url).scheme.lower() in ("http", "https"):
+            return url
+        return None
 
 
 class _ProwlarrTorrentResult(_ProwlarrResultBase):

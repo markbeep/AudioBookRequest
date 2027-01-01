@@ -1295,3 +1295,22 @@ def test_upstream_products_with_invalid_asin_are_skipped(
     assert "Good Book" in response.text
     assert "Evil Book" not in response.text
     assert "alert(1)" not in response.text
+
+
+@pytest.mark.parametrize(
+    ("info_url", "linked"),
+    [("javascript:alert(1)", False), ("https://indexer.example/t/1", True)],
+)
+def test_indexer_info_url_must_be_http(
+    admin_client: TestClient, prowlarr: MockServer, info_url: str, linked: bool
+) -> None:
+    prowlarr.state["search_results"][0]["infoUrl"] = info_url
+    response = admin_client.get(f"/wishlist/sources/{ASIN}", params={"only_body": True})
+    assert response.status_code == 200, response.text
+    assert "Test Book m4b" in response.text
+    assert "javascript:" not in response.text
+    link = f'<a href="{info_url}"'
+    assert (link in response.text) is linked
+    if linked:
+        assert 'rel="noopener noreferrer"' in response.text
+        assert 'target="_blank"' in response.text
