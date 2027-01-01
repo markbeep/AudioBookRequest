@@ -1,5 +1,5 @@
 # ---- CSS ----
-FROM alpine:3.23 AS css
+FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS css
 WORKDIR /app
 
 RUN apk add --no-cache curl build-base && \
@@ -31,7 +31,7 @@ COPY static/tw.css static/tw.css
 RUN /bin/tailwindcss -i static/tw.css -o static/globals.css -m
 
 # ---- Python deps ----
-FROM astral/uv:python3.14-alpine AS python-deps
+FROM astral/uv:python3.14-alpine@sha256:1c27a79f3dc2ff69be3df0ebc56ece6a417f6ff4b8af0235af081761a7015cd6 AS python-deps
 WORKDIR /app
 COPY uv.lock pyproject.toml ./
 RUN uv sync --frozen --no-cache --no-dev
@@ -39,7 +39,7 @@ COPY app/util/fetch_js.py app/util/fetch_js.py
 RUN mkdir -p static && /app/.venv/bin/python app/util/fetch_js.py
 
 # ---- Final ----
-FROM python:3.14-alpine AS final
+FROM python:3.14-alpine@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193 AS final
 WORKDIR /app
 
 COPY --from=css /app/static/globals.css static/globals.css
