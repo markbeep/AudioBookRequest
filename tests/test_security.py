@@ -429,3 +429,27 @@ def test_oidc_group_sync(db: Session, oidc_service: MockServer) -> None:
 
     oidc_config.set(db, "oidc_group_claim", "")
     assert _oidc_group(db, oidc_service, "u", []) == "admin"
+
+
+def test_oidc_provider_error_shows_invalid_page(
+    anon_client: TestClient, db: Session, oidc_service: MockServer
+) -> None:
+    _ = oidc_service
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
+    response = anon_client.get(
+        "/auth/oidc", params={"error": "access_denied"}, follow_redirects=False
+    )
+    assert response.status_code == 302
+    assert response.headers["location"] == "/auth/oidc/invalid?error=access_denied"
+
+
+def test_logout_rejects_non_http_logout_url(
+    anon_client: TestClient, db: Session, oidc_service: MockServer
+) -> None:
+    _ = oidc_service
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
+    assert _oidc_login(anon_client).status_code == 200
+    oidc_config.set(db, "oidc_logout_url", "javascript:alert(1)")
+    response = anon_client.post("/auth/logout")
+    assert response.status_code == 204
+    assert response.headers["HX-Redirect"] == "/login"

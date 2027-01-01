@@ -42,12 +42,15 @@ async def login_oidc(
     request: Request,
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
-    code: str,
+    code: str | None = None,
     state: str | None = None,
+    error: str | None = None,
 ):
     if auth_config.get_login_type(session) != LoginTypeEnum.oidc:
         return Response(status_code=status.HTTP_404_NOT_FOUND)
 
+    if not code:
+        raise InvalidOIDCConfiguration(error or "Missing authorization code")
     if not state:
         raise InvalidOIDCConfiguration("Missing state")
     try:
@@ -114,6 +117,8 @@ async def login_oidc(
                 "User-Agent": USER_AGENT,
             },
         ) as response:
+            if not 200 <= response.status < 300:
+                raise ValueError(f"Token endpoint returned status {response.status}")
             body = _AccessTokenBody.model_validate(await response.json())
     except Exception as e:
         logger.error("Failed to extract OIDC access token from body", error=str(e))
@@ -131,6 +136,9 @@ async def login_oidc(
             "User-Agent": USER_AGENT,
         },
     ) as response:
+        if not 200 <= response.status < 300:
+            logger.error("OIDC userinfo request failed", status=response.status)
+            raise InvalidOIDCConfiguration("OIDC userinfo request failed")
         userinfo = cast(object, await response.json())
         if not isinstance(userinfo, dict):
             logger.error(

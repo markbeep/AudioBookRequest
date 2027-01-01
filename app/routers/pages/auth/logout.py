@@ -1,4 +1,5 @@
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import (
     APIRouter,
@@ -33,7 +34,7 @@ async def logout(
     login_type = auth_config.get_login_type(session)
     if login_type == LoginTypeEnum.oidc:
         logout_url = oidc_config.get(session, "oidc_logout_url")
-        if logout_url:
+        if logout_url and urlsplit(logout_url).scheme in ("http", "https"):
             return Response(
                 status_code=status.HTTP_204_NO_CONTENT,
                 headers={"HX-Redirect": logout_url},
