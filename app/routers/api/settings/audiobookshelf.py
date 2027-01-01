@@ -18,6 +18,7 @@ from app.util.connection import get_connection
 from app.util.db import get_session
 from app.util.log import logger
 from app.util.request import form_or_json_openapi, model_from_request
+from app.util.url import validate_upstream_url
 
 router = APIRouter(prefix="/audiobookshelf")
 
@@ -70,6 +71,7 @@ async def update_abs_base_url(
 ):
     _ = admin_user
     body = await model_from_request(request, UpdateABSBaseUrl)
+    validate_upstream_url(body.base_url, base=True)
     abs_config.set_base_url(session, body.base_url)
     return Response(status_code=204)
 

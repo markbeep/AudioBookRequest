@@ -507,6 +507,7 @@ async def download_book(
             asin_or_uuid=asin_or_uuid,
         )
     except DownloadFailed as e:
+        # admin-only route, so the upstream reason is shown
         raise HTTPException(status_code=500, detail=e.message) from e
     except ProwlarrMisconfigured as e:
         raise HTTPException(status_code=500, detail=str(e)) from e

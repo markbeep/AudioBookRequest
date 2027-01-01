@@ -40,6 +40,7 @@ from app.internal.models import (
     NotificationBodyTypeEnum,
     User,
 )
+from app.internal.prowlarr.util import prowlarr_config
 from app.internal.ranking.quality import quality_config
 from app.internal.recommendations import user_recommendations
 from app.util import fetch_js
@@ -1384,3 +1385,37 @@ def test_download_url_secret_is_not_logged(
     logs = _buffered_logs()
     assert "Fetching torrent info hash" in logs
     assert "SECRET2" not in logs
+
+
+@pytest.mark.parametrize("url", ["http://x/#", "file:///etc/passwd", "http://x/?a=1"])
+def test_upstream_base_url_is_validated(
+    admin_client: TestClient, db: Session, url: str
+) -> None:
+    response = admin_client.put("/api/settings/prowlarr/base-url", json={"base_url": url})
+    assert response.status_code == 400, response.text
+    response = admin_client.put(
+        "/settings/prowlarr/hx-base-url",
+        data={"base_url": url},
+        headers={"HX-Request": "true"},
+    )
+    assert "toast(" in response.text
+    assert prowlarr_config.get_base_url(db) is None
+    response = admin_client.put(
+        "/api/settings/prowlarr/base-url", json={"base_url": "http://prowlarr:9696"}
+    )
+    assert response.status_code == 204
+    assert prowlarr_config.get_base_url(db) == "http://prowlarr:9696"
+
+
+def test_upstream_error_body_is_not_returned(
+    trusted_client: TestClient, db: Session, prowlarr: MockServer
+) -> None:
+    quality_config.set_auto_download(db, True)
+    prowlarr.state["grab_status"] = 500
+    prowlarr.state["grab_body"] = {"message": "INTERNAL-ONLY"}
+    response = trusted_client.post(f"/api/requests/{ASIN}/auto-download")
+    assert response.status_code == 500
+    assert "INTERNAL-ONLY" not in response.text
+    assert "status 500" in response.text
+    assert "INTERNAL-ONLY" in "\n".join(e["message"] for e in snapshot_logs())
+

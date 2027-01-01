@@ -81,10 +81,10 @@ def _base_url(session: Session) -> str:
 
 
 async def _error_message(response: ClientResponse, status: int) -> str:
-    body = await response.text()
-    if body.strip():
-        return f"{status}: {body.strip()[:300]}"
-    return f"status {status}"
+    logger.error(
+        "Chaptarr: request failed", status=status, body=(await response.text())[:300]
+    )
+    return f"Chaptarr rejected the request (status {status})"
 
 
 async def chaptarr_connected(session: Session, client_session: ClientSession) -> bool:
@@ -157,7 +157,8 @@ async def _lookup_book(
         try:
             books = _Lookup.validate_python(await response.json())
         except ValidationError as e:
-            raise ChaptarrError(f"Unexpected Chaptarr lookup response: {e}") from e
+            logger.error("Chaptarr: unexpected lookup response", error=str(e))
+            raise ChaptarrError("Unexpected Chaptarr lookup response") from e
 
     if not books:
         raise ChaptarrError(f"Chaptarr has no match for ASIN {asin}")
@@ -226,8 +227,8 @@ async def start_chaptarr_download(
     except Exception as exc:
         # Transport errors, bad JSON and response validation all need to reach
         # the failure notification too, not just intentional ChaptarrErrors.
-        e = exc if isinstance(exc, ChaptarrError) else ChaptarrError(str(exc))
-        logger.error("Chaptarr: failed to add book", asin=book.asin, error=e.message)
+        e = exc if isinstance(exc, ChaptarrError) else ChaptarrError("Chaptarr failed")
+        logger.error("Chaptarr: failed to add book", asin=book.asin, error=str(exc))
         try:
             await send_all_notifications(
                 EventEnum.on_failed_fulfillment,

@@ -17,6 +17,7 @@ from app.internal.prowlarr.prowlarr import IndexerResponse, get_indexers
 from app.internal.prowlarr.util import flush_prowlarr_cache, prowlarr_config
 from app.util.connection import get_connection
 from app.util.db import get_session
+from app.util.url import validate_upstream_url
 
 router = APIRouter(prefix="/prowlarr")
 
@@ -88,6 +89,7 @@ def update_prowlarr_base_url(
     session: Annotated[Session, Depends(get_session)],
     _: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
 ):
+    validate_upstream_url(body.base_url, base=True)
     prowlarr_config.set_base_url(session, body.base_url)
     flush_prowlarr_cache()
     return Response(status_code=204)

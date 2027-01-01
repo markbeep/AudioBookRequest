@@ -136,7 +136,7 @@ async def query_sources(
                     prowlarr_source=ranked[0],
                 )
             except DownloadFailed as e:
-                raise HTTPException(status_code=500, detail=e.message) from e
+                raise HTTPException(status_code=500, detail=e.client_message) from e
 
             # Try to trigger an ABS scan to pick up new media
             try:

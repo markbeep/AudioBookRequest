@@ -13,6 +13,7 @@ from app.routers.api.settings.audiobookshelf import (
 from app.util.connection import get_connection
 from app.util.db import get_session
 from app.util.templates import catalog_response
+from app.util.url import validate_upstream_url
 
 router = APIRouter(prefix="/audiobookshelf")
 
@@ -47,6 +48,7 @@ def update_abs_base_url(
     admin_user: Annotated[DetailedUser, Security(ABRAuth(GroupEnum.admin))],
 ):
     _ = admin_user
+    validate_upstream_url(base_url, base=True)
     abs_config.set_base_url(session, base_url)
     return Response(status_code=204, headers={"HX-Refresh": "true"})
 

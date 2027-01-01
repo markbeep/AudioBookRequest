@@ -15,6 +15,7 @@ from app.util.connection import get_connection
 from app.util.db import get_session
 from app.util.log import logger
 from app.util.time import Minute
+from app.util.url import validate_upstream_url
 
 router = APIRouter(prefix="/security")
 
@@ -117,6 +118,7 @@ async def update_security_settings(
 
     if body.login_type == LoginTypeEnum.oidc:
         if body.oidc_endpoint:
+            validate_upstream_url(body.oidc_endpoint)
             try:
                 await oidc_config.set_endpoint(
                     session, client_session, body.oidc_endpoint

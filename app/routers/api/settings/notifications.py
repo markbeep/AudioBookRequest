@@ -15,8 +15,12 @@ from app.internal.models import (
 )
 from app.internal.notifications import send_notification
 from app.util.db import get_session
+from app.util.url import validate_upstream_url
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
+
+# own messages are ValueErrors; other errors can carry upstream text and are only logged
+_SEND_FAILED = "Failed to send the notification"
 
 
 class NotificationRequest(BaseModel):
@@ -82,6 +86,7 @@ def _upsert_notification(
     session: Session,
     notification_id: uuid.UUID | None = None,
 ):
+    validate_upstream_url(url)
     headers_json = _validate_headers(headers)
     try:
         if body_type == NotificationBodyTypeEnum.json:
@@ -172,8 +177,10 @@ async def test_notification_id(
 
     try:
         await send_notification(session, notif)
-    except Exception as e:
+    except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        raise HTTPException(status_code=400, detail=_SEND_FAILED)
 
     return Response(status_code=200)
 
@@ -216,7 +223,9 @@ async def test_notification(
                 enabled=True,
             ),
         )
-    except Exception as e:
+    except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        raise HTTPException(status_code=400, detail=_SEND_FAILED)
 
     return Response(status_code=200)

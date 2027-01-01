@@ -15,6 +15,8 @@ from tests.constants import ASIN
 from tests.http import json_object
 from tests.mock_services import MockServer
 
+_REJECTED = "Download client rejected the request (status 409)"
+
 
 def _grab(admin_client: TestClient) -> Response:
     return admin_client.post(
@@ -93,7 +95,7 @@ def test_api_auto_download_returns_json_error(
     response = admin_client.post(f"/api/requests/{ASIN}/auto-download")
     assert response.status_code == 500
     assert response.headers["content-type"].startswith("application/json")
-    assert json_object(response)["detail"] == "Download blocked: VIP torrent"
+    assert json_object(response)["detail"] == _REJECTED
 
 
 def test_page_auto_download_redirects_to_prowlarr_settings(
@@ -118,4 +120,4 @@ def test_page_auto_download_still_returns_toast(
     )
     assert response.status_code < 500
     assert "toast(" in response.text
-    assert "VIP" in response.text
+    assert "status 409" in response.text and "VIP" not in response.text

@@ -47,6 +47,11 @@ class DownloadFailed(Exception):
         self.status = status
         self.message = message
 
+    @property
+    def client_message(self) -> str:
+        # the upstream message can contain internal details; it is logged instead
+        return f"Download client rejected the request (status {self.status})"
+
 
 def _info_hash_from_magnet(magnet_url: str) -> str | None:
     query = parse_qs(urlparse(magnet_url).query)

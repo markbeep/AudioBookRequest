@@ -11,6 +11,7 @@ from app.internal.chaptarr.config import chaptarr_config
 from app.internal.models import GroupEnum
 from app.util.connection import get_connection
 from app.util.db import get_session
+from app.util.url import validate_upstream_url
 
 router = APIRouter(prefix="/chaptarr")
 
@@ -44,6 +45,7 @@ def update_chaptarr_base_url(
     session: Annotated[Session, Depends(get_session)],
     _: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
 ):
+    validate_upstream_url(body.base_url, base=True)
     chaptarr_config.set_base_url(session, body.base_url)
     return Response(status_code=204)
 
