@@ -120,6 +120,10 @@ async def login_oidc(
     if not username or not isinstance(username, str):
         raise InvalidOIDCConfiguration("Missing valid string username claim")
 
+    sub = userinfo.get("sub")  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+    if not sub or not isinstance(sub, str):
+        raise InvalidOIDCConfiguration("Missing valid string sub claim")
+
     if group_claim:
         groups = cast(object, userinfo.get(group_claim, []))  # pyright: ignore[reportUnknownMemberType]
         if isinstance(groups, str):
@@ -142,6 +146,15 @@ async def login_oidc(
             # assign a random password to users created via OIDC
             password=base64.encodebytes(secrets.token_bytes(64)).decode("utf-8"),
         )
+        user.oidc_sub = sub
+    elif not user.oidc_sub:
+        user.oidc_sub = sub
+    elif user.oidc_sub != sub:
+        logger.warning(
+            "OIDC login refused, account is linked to a different identity",
+            username=censor(username),
+        )
+        raise InvalidOIDCConfiguration("Account is linked to a different identity")
 
     # Don't overwrite the group if the user is root admin
     if not user.root:

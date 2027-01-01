@@ -288,3 +288,66 @@ def test_oidc_callback_disabled_unless_oidc_login(
     assert not oidc_service.requests_to("/oidc/token")
     assert "session" not in anon_client.cookies
     assert db.get(User, "oidc-user") is None
+
+
+def _oidc_login(client: TestClient):
+    return client.get("/auth/oidc", params={"code": "abc"}, follow_redirects=False)
+
+
+def _oidc_sub(db: Session, username: str) -> str | None:
+    db.expire_all()
+    user = db.get(User, username)
+    assert user
+    return user.oidc_sub
+
+
+def test_oidc_login_binds_subject(
+    anon_client: TestClient, db: Session, oidc_service: MockServer
+) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
+    oidc_service.state["oidc_userinfo"] = {"sub": "sub-1", "preferred_username": "root"}
+    assert _oidc_login(anon_client).status_code == 200
+    assert _oidc_sub(db, "root") == "sub-1"
+
+    oidc_service.state["oidc_userinfo"] = {"sub": "sub-2", "preferred_username": "root"}
+    other = TestClient(app.main.app, raise_server_exceptions=False)
+    response = _oidc_login(other)
+    assert response.status_code == 302
+    assert response.headers["location"].startswith("/auth/oidc/invalid")
+    assert "session" not in other.cookies
+    assert _oidc_sub(db, "root") == "sub-1"
+
+    oidc_service.state["oidc_userinfo"] = {"preferred_username": "root"}
+    response = _oidc_login(other)
+    assert response.headers["location"].startswith("/auth/oidc/invalid")
+    assert "session" not in other.cookies
+
+
+def test_oidc_new_user_gets_subject_and_endpoint_change_clears_it(
+    admin_client: TestClient, db: Session, oidc_service: MockServer
+) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
+    assert _oidc_login(TestClient(app.main.app)).status_code == 200
+    assert _oidc_sub(db, "oidc-user") == "oidc-user"
+
+    auth_config.set_login_type(db, LoginTypeEnum.basic)
+    response = admin_client.get("/api/users/oidc-user")
+    assert response.status_code == 200
+    assert "oidc_sub" not in response.text
+    body = {
+        "login_type": "oidc",
+        "oidc_endpoint": f"{oidc_service.base_url}/oidc/config",
+        "oidc_client_id": "mock-client",
+        "oidc_client_secret": "mock-secret",
+        "oidc_scope": "openid profile",
+        "oidc_username_claim": "preferred_username",
+    }
+    response = admin_client.patch("/api/settings/security", json=body)
+    assert response.status_code == 204, response.text
+    assert _oidc_sub(db, "oidc-user") == "oidc-user"
+
+    auth_config.set_login_type(db, LoginTypeEnum.basic)
+    body["oidc_endpoint"] += "?other"
+    response = admin_client.patch("/api/settings/security", json=body)
+    assert response.status_code == 204, response.text
+    assert _oidc_sub(db, "oidc-user") is None

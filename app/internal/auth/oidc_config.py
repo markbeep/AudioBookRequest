@@ -2,8 +2,9 @@ from typing import Literal
 
 from aiohttp import ClientSession
 from pydantic import BaseModel
-from sqlmodel import Session
+from sqlmodel import Session, col, select
 
+from app.internal.models import User
 from app.util.cache import StringConfigCache
 from app.util.log import logger
 
@@ -47,6 +48,13 @@ class oidcConfig(StringConfigCache[oidcConfigKey]):
         client_session: ClientSession,
         endpoint: str,
     ):
+        if endpoint != self.get(session, "oidc_endpoint"):
+            # accounts re-link to their subject at the new provider
+            for user in session.exec(
+                select(User).where(col(User.oidc_sub).is_not(None))
+            ):
+                user.oidc_sub = None
+                session.add(user)
         self.set(session, "oidc_endpoint", endpoint)
         try:
             async with client_session.get(endpoint) as response:
