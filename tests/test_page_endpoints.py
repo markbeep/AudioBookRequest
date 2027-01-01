@@ -10,7 +10,7 @@ from sqlmodel import Session, select
 import app.main
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
-from app.internal.models import APIKey
+from app.internal.models import APIKey, User
 from app.util.log import logger
 from tests.constants import ASIN, MANUAL_ID
 from tests.http import as_dict, json_list
@@ -43,6 +43,25 @@ def test_init_post_blocked_after_setup(anon_client: TestClient) -> None:
     )
     assert response.status_code == 302
     assert response.headers["location"] == "/"
+
+
+def test_init_blocked_after_restart(anon_client: TestClient, db: Session) -> None:
+    # A fresh process has not yet seen that users exist
+    app.main.user_exists = False
+    response = anon_client.post(
+        "/init/hx-init",
+        data={
+            "login_type": "none",
+            "username": "second-root",
+            "password": "SecondPass123!",
+            "confirm_password": "SecondPass123!",
+        },
+        follow_redirects=False,
+    )
+    assert response.status_code == 403
+    assert anon_client.get("/init", follow_redirects=False).status_code == 403
+    assert db.get(User, "second-root") is None
+    assert auth_config.get_login_type(db) == LoginTypeEnum.basic
 
 
 def test_login_pages(anon_client: TestClient) -> None:

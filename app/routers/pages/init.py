@@ -1,13 +1,13 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Response
-from sqlmodel import Session
+from sqlmodel import Session, func, select
 
 from app.internal.auth.authentication import create_user, raise_for_invalid_password
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.env_settings import Settings
-from app.internal.models import GroupEnum
+from app.internal.models import GroupEnum, User
 from app.util.censor import censor
 from app.util.db import get_session
 from app.util.log import logger
@@ -15,7 +15,14 @@ from app.util.redirect import BaseUrlRedirectResponse
 from app.util.templates import catalog_response
 from app.util.toast import ToastException
 
-router = APIRouter(prefix="/init")
+
+def require_no_users(session: Annotated[Session, Depends(get_session)]):
+    # Checked against the DB on every request: these routes create a root admin unauthenticated
+    if session.exec(select(func.count()).select_from(User)).one() > 0:
+        raise HTTPException(status_code=403, detail="Already initialized")
+
+
+router = APIRouter(prefix="/init", dependencies=[Depends(require_no_users)])
 
 
 @router.get("")
