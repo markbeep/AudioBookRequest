@@ -14,6 +14,7 @@ from app.internal.auth import session_middleware
 from app.internal.auth.authentication import create_api_key, ph
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
+from app.internal.auth.oidc_config import oidc_config
 from app.internal.models import APIKey, User
 from app.util import fetch_js
 from tests.http import as_dict, json_list, json_object
@@ -403,3 +404,28 @@ def test_oidc_state_is_bound_to_browser(
     assert "session" in anon_client.cookies
     assert "oidc_state" not in anon_client.cookies
     assert db.get(User, "oidc-user") is not None
+
+
+def _oidc_group(db: Session, oidc_service: MockServer, user: str, groups: object):
+    oidc_service.state["oidc_userinfo"] = {
+        "sub": user,
+        "preferred_username": user,
+        "groups": groups,
+    }
+    assert _oidc_login(TestClient(app.main.app)).status_code == 200
+    db.expire_all()
+    found = db.get(User, user)
+    assert found
+    return found.group
+
+
+def test_oidc_group_sync(db: Session, oidc_service: MockServer) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
+    assert _oidc_group(db, oidc_service, "u", ["untrusted", "Admin"]) == "admin"
+    assert _oidc_group(db, oidc_service, "u", []) == "untrusted"
+    assert _oidc_group(db, oidc_service, "u", ["trusted", "other"]) == "trusted"
+    assert _oidc_group(db, oidc_service, "root", []) == "admin"
+    assert _oidc_group(db, oidc_service, "u", ["admin"]) == "admin"
+
+    oidc_config.set(db, "oidc_group_claim", "")
+    assert _oidc_group(db, oidc_service, "u", []) == "admin"

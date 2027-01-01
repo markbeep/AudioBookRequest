@@ -180,17 +180,14 @@ async def login_oidc(
         raise InvalidOIDCConfiguration("Account is linked to a different identity")
 
     # Don't overwrite the group if the user is root admin
-    if not user.root:
-        for group in groups:
-            if group.lower() == "admin":
-                user.group = GroupEnum.admin
-                break
-            elif group.lower() == "trusted":
-                user.group = GroupEnum.trusted
-                break
-            elif group.lower() == "untrusted":
-                user.group = GroupEnum.untrusted
-                break
+    if group_claim and not user.root:
+        claimed = {group.lower() for group in groups}
+        if GroupEnum.admin.value in claimed:
+            user.group = GroupEnum.admin
+        elif GroupEnum.trusted.value in claimed:
+            user.group = GroupEnum.trusted
+        else:
+            user.group = GroupEnum.untrusted
 
     session.add(user)
     session.commit()
