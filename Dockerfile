@@ -6,18 +6,25 @@ RUN apk add --no-cache curl build-base && \
     ARCH=$(uname -m) && \
     if [ "$ARCH" = "x86_64" ]; then \
     TAILWIND_ARCH="x64"; \
+    TAILWIND_SHA256="23ccf6c95db9161e4dbff19b5a2d4bb3be12d40067e2d0463ba794b0d9d1bd66"; \
     elif [ "$ARCH" = "aarch64" ]; then \
     TAILWIND_ARCH="arm64"; \
+    TAILWIND_SHA256="d91db14d9fd70292cc4b924e26242499219d998c2e8ee57aaafbd75edb0602f7"; \
     else \
     echo "Unsupported architecture: $ARCH" && exit 1; \
     fi && \
     curl -L "https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.18/tailwindcss-linux-${TAILWIND_ARCH}-musl" \
     -o /bin/tailwindcss && \
+    echo "${TAILWIND_SHA256}  /bin/tailwindcss" | sha256sum -c - && \
     chmod +x /bin/tailwindcss
 
 RUN mkdir -p static && \
-    curl -Lo static/daisyui.mjs https://github.com/saadeghi/daisyui/releases/latest/download/daisyui.mjs && \
-    curl -Lo static/daisyui-theme.mjs https://github.com/saadeghi/daisyui/releases/latest/download/daisyui-theme.mjs
+    curl -Lo static/daisyui.mjs https://github.com/saadeghi/daisyui/releases/download/v5.8.3/daisyui.mjs && \
+    curl -Lo static/daisyui-theme.mjs https://github.com/saadeghi/daisyui/releases/download/v5.8.3/daisyui-theme.mjs && \
+    printf '%s  %s\n' \
+    b1e758e7a719ca213ec51b2ebcc58678dd5b79a845b2853cb8a7426b53680762 static/daisyui.mjs \
+    e3dc6a029c5e98dadb1eb108aa7559dfc6dbe35b0334677093ce044f93e3197c static/daisyui-theme.mjs \
+    | sha256sum -c -
 
 COPY templates/ templates/
 COPY static/tw.css static/tw.css

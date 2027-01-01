@@ -15,8 +15,8 @@ create_revision *MESSAGE:
     uv run alembic revision --autogenerate -m "{{ MESSAGE }}"
 
 install_daisy:
-    curl -sLo static/daisyui.mjs https://github.com/saadeghi/daisyui/releases/latest/download/daisyui.mjs
-    curl -sLo static/daisyui-theme.mjs https://github.com/saadeghi/daisyui/releases/latest/download/daisyui-theme.mjs
+    curl -sLo static/daisyui.mjs https://github.com/saadeghi/daisyui/releases/download/v5.8.3/daisyui.mjs
+    curl -sLo static/daisyui-theme.mjs https://github.com/saadeghi/daisyui/releases/download/v5.8.3/daisyui-theme.mjs
 
 tailwind:
     tailwindcss -i static/tw.css -o static/globals.css --watch
