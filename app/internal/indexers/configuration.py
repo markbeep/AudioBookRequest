@@ -14,6 +14,8 @@ class IndexerConfiguration[T: (str, int, bool, float, None)](BaseModel):
     description: str | None = None
     default: T | None = None
     required: bool = False
+    secret: bool = False
+    """Never rendered back into the page; an empty form value keeps the stored one."""
     type_: type[T] = Field(exclude=True)
 
     def is_str(self) -> bool:

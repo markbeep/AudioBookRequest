@@ -23,6 +23,7 @@ class MamConfigurations(Configurations):
         type_=str,
         display_name="MAM Session ID",
         required=True,
+        secret=True,
     )
 
 

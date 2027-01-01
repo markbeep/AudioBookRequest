@@ -58,7 +58,14 @@
                                 </p>
                             {% endif %}
                         </div>
-                        {% if config.is_str() %}
+                        {% if config.secret %}
+                            <input id="{{ key }}"
+                                   name="{{ key }}"
+                                   type="password"
+                                   autocomplete="off"
+                                   class="input w-full"
+                                   {% if getattr(ctxt.valued, key) %}placeholder="●●●●●●●●●●●●●●●●●"{% elif config.required %}required{% endif %} />
+                        {% elif config.is_str() %}
                             <input id="{{ key }}"
                                    name="{{ key }}"
                                    type="text"

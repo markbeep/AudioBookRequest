@@ -1510,3 +1510,40 @@ def test_postgres_url_keeps_password_intact() -> None:
     assert parsed.host == "db.internal"
     assert parsed.password == "p@evil.example:5432/x?"
     assert parsed.query == {"sslmode": "prefer"}
+
+
+def test_settings_pages_do_not_render_stored_secrets(
+    admin_client: TestClient, db: Session, oidc_service: MockServer
+) -> None:
+    oidc_config.set(db, "oidc_client_secret", "STORED-OIDC-SECRET")
+    page = admin_client.get("/settings/security")
+    assert page.status_code == 200
+    assert "STORED-OIDC-SECRET" not in page.text
+    response = admin_client.post(
+        "/settings/security/hx-update",
+        data={
+            "login_type": "oidc",
+            "oidc_endpoint": f"{oidc_service.base_url}/oidc/config",
+            "oidc_client_id": "mock-client",
+            "oidc_client_secret": "",
+            "oidc_scope": "openid profile",
+            "oidc_username_claim": "preferred_username",
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert "STORED-OIDC-SECRET" not in response.text
+    assert oidc_config.get(db, "oidc_client_secret") == "STORED-OIDC-SECRET"
+
+    auth_config.set_login_type(db, LoginTypeEnum.basic)
+    response = admin_client.post(
+        "/settings/indexers/hx-save",
+        data={"indexer_select": "MyAnonamouse", "mam_session_id": "STORED-MAM-ID"},
+    )
+    assert response.status_code == 200, response.text
+    assert "STORED-MAM-ID" not in admin_client.get("/settings/indexers").text
+    response = admin_client.post(
+        "/settings/indexers/hx-save",
+        data={"indexer_select": "MyAnonamouse", "mam_session_id": ""},
+    )
+    assert response.status_code == 200, response.text
+    assert db.exec(select(Config).where(Config.value == "STORED-MAM-ID")).first()

@@ -175,6 +175,7 @@ async def update_indexers(
             values,
             session,
             client_session,
+            keep_empty_secrets=True,
         )
     except ValueError as e:
         raise ToastException(str(e), "error")

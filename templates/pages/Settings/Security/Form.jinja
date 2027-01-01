@@ -89,12 +89,11 @@
                 OIDC Client Secret <span class="text-error">*</span>
             </label>
             <input id="oidc-client-secret"
-                   required
-                   type="text"
+                   {% if oidc_client_secret %}placeholder="●●●●●●●●●●●●●●●●●"{% else %}required{% endif %}
+                   type="password"
                    autocomplete="off"
                    name="oidc_client_secret"
-                   class="input w-full"
-                   value="{{ oidc_client_secret }}" />
+                   class="input w-full" />
             <div>
                 <label for="oidc-endpoint">
                     OIDC Configuration Endpoint

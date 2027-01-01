@@ -89,11 +89,13 @@ async def update_single_indexer(
     session: Session,
     client_session: ClientSession,
     ignore_missing_booleans: bool = False,
+    keep_empty_secrets: bool = False,
 ):
     """
     Update a single indexer with the given values.
 
     `ignore_missing_booleans` can be set to true to ignore missing boolean values. By default, missing booleans are treated as false.
+    `keep_empty_secrets` leaves a stored secret unchanged when its value is empty.
     """
 
     session_container = SessionContainer(session=session, client_session=client_session)
@@ -112,6 +114,8 @@ async def update_single_indexer(
 
     for key, context in updated_context.configuration.items():
         value = values.get(key)
+        if keep_empty_secrets and context.secret and value == "":
+            continue
         if value is None:
             # forms do not include false checkboxes, so we handle missing booleans as false
             if context.type_ is bool and not ignore_missing_booleans:
