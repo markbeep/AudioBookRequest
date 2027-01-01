@@ -28,10 +28,8 @@ dependencies = [
     "sqlmodel>=0.0.50",
     "starlette>=1.11.2",
     "structlog>=26.1.0",
-    "terminaltables>=3.1.10",
     "torf>=4.3.1",
     "torrent-parser>=0.4.1",
-    "typer>=0.29.2",
     "urllib3>=2.8.1",
 ]
 

@@ -285,10 +285,8 @@ dependencies = [
     { name = "sqlmodel" },
     { name = "starlette" },
     { name = "structlog" },
-    { name = "terminaltables" },
     { name = "torf" },
     { name = "torrent-parser" },
-    { name = "typer" },
     { name = "urllib3" },
 ]
 
@@ -327,10 +325,8 @@ requires-dist = [
     { name = "sqlmodel", specifier = ">=0.0.50" },
     { name = "starlette", specifier = ">=1.11.2" },
     { name = "structlog", specifier = ">=26.1.0" },
-    { name = "terminaltables", specifier = ">=3.1.10" },
     { name = "torf", specifier = ">=4.3.1" },
     { name = "torrent-parser", specifier = ">=0.4.1" },
-    { name = "typer", specifier = ">=0.29.2" },
     { name = "urllib3", specifier = ">=2.8.1" },
 ]
 
@@ -2223,15 +2219,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/5e/89/b4a0bcfdf4f71a3dea31379f095929613d7e4528a0996bca6aa964cd0dca/structlog-26.1.0.tar.gz", hash = "sha256:f63a716cbd1b1291cf7661de7794b455acfa4c43c5bcf1630e6ad5ddc1adb3b7", size = 1459881, upload-time = "2026-06-06T07:33:39.348Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a9/18/489c97b834dfff9cf2fc2507cede4bcd4b11e67f84bc462acd1992496f86/structlog-26.1.0-py3-none-any.whl", hash = "sha256:e081a26d6c373e6d201eca24eede26d8ffab07f88f477822e679183428d3d91e", size = 73764, upload-time = "2026-06-06T07:33:38.046Z" },
-]
-
-[[package]]
-name = "terminaltables"
-version = "3.1.10"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/f5/fc/0b73d782f5ab7feba8d007573a3773c58255f223c5940a7b7085f02153c3/terminaltables-3.1.10.tar.gz", hash = "sha256:ba6eca5cb5ba02bba4c9f4f985af80c54ec3dccf94cfcd190154386255e47543", size = 12264, upload-time = "2021-12-07T19:03:35.758Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c4/fb/ea621e0a19733e01fe4005d46087d383693c0f4a8f824b47d8d4122c87e0/terminaltables-3.1.10-py2.py3-none-any.whl", hash = "sha256:e4fdc4179c9e4aab5f674d80f09d76fa436b96fdc698a8505e0a36bf0804a874", size = 15155, upload-time = "2021-12-07T19:03:34.013Z" },
 ]
 
 [[package]]
