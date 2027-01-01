@@ -13,14 +13,23 @@ from app.internal.audiobookshelf.config import abs_config
 from app.internal.chaptarr.client import ChaptarrError, start_chaptarr_download
 from app.internal.chaptarr.config import chaptarr_config
 from app.internal.download_backend import get_download_backend
-from app.internal.models import Audiobook, ManualBookRequest, ProwlarrSource
+from app.internal.models import (
+    Audiobook,
+    EventEnum,
+    ManualBookRequest,
+    ProwlarrSource,
+)
+from app.internal.notifications import (
+    send_all_manual_notifications,
+    send_all_notifications,
+)
 from app.internal.prowlarr.prowlarr import (
     DownloadFailed,
     query_prowlarr,
     start_download,
 )
 from app.internal.prowlarr.util import prowlarr_config
-from app.internal.ranking.download_ranking import rank_sources
+from app.internal.ranking.download_ranking import pick_auto_download, rank_sources
 from app.util.db import get_session
 from app.util.log import logger
 
@@ -126,14 +135,20 @@ async def query_sources(
 
         # start download if requested
         if start_auto_download and not book.fulfilled and len(ranked) > 0:
+            picked = pick_auto_download(session, ranked, book)
+            if picked is None:
+                message = f"None of the {len(ranked)} sources match the author"
+                await _notify_no_match(book, message)
+                raise HTTPException(status_code=404, detail=message)
+
             try:
                 await start_download(
                     session=session,
                     client_session=client_session,
-                    guid=ranked[0].guid,
-                    indexer_id=ranked[0].indexer_id,
+                    guid=picked.guid,
+                    indexer_id=picked.indexer_id,
                     asin_or_uuid=asin_or_uuid,
-                    prowlarr_source=ranked[0],
+                    prowlarr_source=picked,
                 )
             except DownloadFailed as e:
                 raise HTTPException(status_code=500, detail=e.message) from e
@@ -150,6 +165,21 @@ async def query_sources(
             book=book,
             state="ok",
         )
+
+
+async def _notify_no_match(book: Audiobook | ManualBookRequest, message: str):
+    replacements = {"errorStatus": "404", "errorReason": message}
+    try:
+        if isinstance(book, ManualBookRequest):
+            await send_all_manual_notifications(
+                EventEnum.on_failed_fulfillment, book, replacements
+            )
+        else:
+            await send_all_notifications(
+                EventEnum.on_failed_fulfillment, book.asin, replacements
+            )
+    except Exception as e:
+        logger.error("Failed to send fulfillment failure notification", error=str(e))
 
 
 async def background_start_query(asin_or_uuid: str, auto_download: bool):

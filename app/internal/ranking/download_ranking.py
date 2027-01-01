@@ -1,4 +1,5 @@
 import asyncio
+import unicodedata
 from collections.abc import Callable
 from functools import cmp_to_key
 from typing import final
@@ -37,6 +38,32 @@ async def rank_sources(
     rank_sources.sort(key=cmp_to_key(compare))
 
     return [rs.source for rs in rank_sources]
+
+
+def pick_auto_download(
+    session: Session,
+    ranked: list[ProwlarrSource],
+    book: Audiobook | ManualBookRequest,
+) -> ProwlarrSource | None:
+    """Return the best ranked source that is allowed to be downloaded automatically.
+
+    Ranking only sorts the sources, so the first one can still be a different book.
+    """
+    if not quality_config.get_require_author_match(session) or not book.authors:
+        return ranked[0] if ranked else None
+    return next((s for s in ranked if count_author_matches(session, s, book) > 0), None)
+
+
+def count_author_matches(
+    session: Session, source: ProwlarrSource, book: Audiobook | ManualBookRequest
+) -> int:
+    name_ratio = quality_config.get_name_exists_ratio(session)
+    return max(
+        vaguely_exist_in_title(book.authors, source.title, name_ratio),
+        fuzzy_author_narrator_match(
+            source.book_metadata.authors, book.authors, name_ratio
+        ),
+    )
 
 
 @final
@@ -129,18 +156,7 @@ class CompareSource:
             return True
 
         # Check author/narrator match
-        author_score = max(
-            vaguely_exist_in_title(
-                self.book.authors,
-                a.source.title,
-                name_ratio,
-            ),
-            fuzzy_author_narrator_match(
-                a.source.book_metadata.authors,
-                self.book.authors,
-                name_ratio,
-            ),
-        )
+        author_score = count_author_matches(self.session, a.source, self.book)
 
         narrator_score = max(
             vaguely_exist_in_title(
@@ -253,30 +269,8 @@ class CompareSource:
         return int(b_title) - int(a_title)
 
     def _compare_authors(self, a: RankSource, b: RankSource, next_compare: int) -> int:
-        a_score = max(
-            vaguely_exist_in_title(
-                self.book.authors,
-                a.source.title,
-                quality_config.get_name_exists_ratio(self.session),
-            ),
-            fuzzy_author_narrator_match(
-                a.source.book_metadata.authors,
-                self.book.authors,
-                quality_config.get_name_exists_ratio(self.session),
-            ),
-        )
-        b_score = max(
-            vaguely_exist_in_title(
-                self.book.authors,
-                b.source.title,
-                quality_config.get_name_exists_ratio(self.session),
-            ),
-            fuzzy_author_narrator_match(
-                b.source.book_metadata.authors,
-                self.book.authors,
-                quality_config.get_name_exists_ratio(self.session),
-            ),
-        )
+        a_score = count_author_matches(self.session, a.source, self.book)
+        b_score = count_author_matches(self.session, b.source, self.book)
         if a_score == b_score:
             return self._get_next_compare(next_compare)(a, b, next_compare + 1)
         return b_score - a_score
@@ -329,6 +323,14 @@ class CompareSource:
         return int((b.source.publish_date - a.source.publish_date).total_seconds())
 
 
+def _process_name(name: str) -> str:
+    """Release titles often drop accents, e.g. `Miéville` => `Mieville`"""
+    decomposed = unicodedata.normalize("NFKD", name)
+    return utils.default_process(
+        "".join(c for c in decomposed if not unicodedata.combining(c))
+    )
+
+
 def fuzzy_author_narrator_match(
     source_people: list[str], book_people: list[str], name_exists_ratio: int
 ) -> int:
@@ -340,7 +342,7 @@ def fuzzy_author_narrator_match(
         best_match = 0.0
         for source_person in source_people:
             match_score = fuzz.token_set_ratio(
-                book_person, source_person, processor=utils.default_process
+                book_person, source_person, processor=_process_name
             )
             best_match = max(best_match, match_score)
 
@@ -355,8 +357,7 @@ def vaguely_exist_in_title(words: list[str], title: str, name_exists_ratio: int)
     return sum(
         1
         for w in words
-        if fuzz.token_set_ratio(w, title, processor=utils.default_process)
-        > name_exists_ratio
+        if fuzz.token_set_ratio(w, title, processor=_process_name) > name_exists_ratio
     )
 
 

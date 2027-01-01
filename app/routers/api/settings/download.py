@@ -22,6 +22,7 @@ class DownloadSettings(BaseModel):
     min_seeders: int
     name_ratio: int
     title_ratio: int
+    require_author_match: bool
     indexer_flags: list[IndexerFlag]
 
 
@@ -40,6 +41,7 @@ def get_download_settings(
         min_seeders=quality_config.get_min_seeders(session),
         name_ratio=quality_config.get_name_exists_ratio(session),
         title_ratio=quality_config.get_title_exists_ratio(session),
+        require_author_match=quality_config.get_require_author_match(session),
         indexer_flags=quality_config.get_indexer_flags(session),
     )
 
@@ -54,6 +56,8 @@ class UpdateDownloadSettings(BaseModel):
     min_seeders: int
     name_ratio: int
     title_ratio: int
+    require_author_match: bool | None = None
+    """Left unchanged if not set"""
 
 
 @router.patch("", status_code=204)
@@ -71,5 +75,7 @@ def update_download_settings(
     quality_config.set_min_seeders(session, body.min_seeders)
     quality_config.set_name_exists_ratio(session, body.name_ratio)
     quality_config.set_title_exists_ratio(session, body.title_ratio)
+    if body.require_author_match is not None:
+        quality_config.set_require_author_match(session, body.require_author_match)
 
     return Response(status_code=204)
