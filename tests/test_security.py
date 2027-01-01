@@ -1,4 +1,6 @@
+import base64
 import hashlib
+import json
 import threading
 import time
 from collections.abc import Iterator
@@ -10,6 +12,7 @@ import jwt
 import pytest
 import requests
 from fastapi.testclient import TestClient
+from itsdangerous import TimestampSigner
 from sqlmodel import Session, delete, select
 
 import app.main
@@ -734,3 +737,70 @@ def test_none_login_uses_current_admin(db: Session) -> None:
     second = json_object(client.get("/api/users/me"))["username"]
     assert second != first
     assert second in ("root", "zadmin")
+
+
+def _user_login(username: str, password: str) -> TestClient:
+    client = TestClient(app.main.app, raise_server_exceptions=False)
+    response = client.post(
+        "/auth/login/hx-login", data={"username": username, "password": password}
+    )
+    assert response.status_code == 200, response.text
+    assert "HX-Redirect" in response.headers
+    return client
+
+
+def test_password_change_invalidates_other_sessions(db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.forms)
+    current = _user_login("trusted", "trustedpass")
+    copied = current.cookies["session"]
+    assert _is_logged_in(copied)
+    response = current.put(
+        "/api/settings/account/password",
+        json={
+            "old_password": "trustedpass",
+            "new_password": "trustedpass2",
+            "confirm_password": "trustedpass2",
+        },
+    )
+    assert response.status_code == 204, response.text
+    assert not _is_logged_in(copied)
+    assert current.get("/api/users/me").status_code == 200
+
+
+def test_admin_reset_and_recreate_invalidate_sessions(db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.forms)
+    admin = _user_login("root", "rootpass")
+    copied = _user_login("trusted", "trustedpass").cookies["session"]
+    response = admin.put("/api/users/trusted", json={"password": "resetpass"})
+    assert response.status_code == 200, response.text
+    assert not _is_logged_in(copied)
+
+    copied = _user_login("trusted", "resetpass").cookies["session"]
+    assert _is_logged_in(copied)
+    assert admin.delete("/api/users/trusted").status_code == 204
+    response = admin.post(
+        "/api/users/", json={"username": "trusted", "password": "resetpass"}
+    )
+    assert response.status_code == 201, response.text
+    assert not _is_logged_in(copied)
+
+
+def test_backup_login_replaces_stale_oidc_session(db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
+    stale = {"sub": "root", "exp": int(time.time()) - 10, "pwd": "x"}
+    data = base64.b64encode(json.dumps(stale).encode())
+    secret = auth_config.get_auth_secret(db)
+    client = _cookie_client(TimestampSigner(secret).sign(data).decode())
+    response = client.post(
+        "/auth/login/hx-login", data={"username": "root", "password": "rootpass"}
+    )
+    assert "HX-Redirect" in response.headers, response.text
+    assert client.get("/api/users/me").status_code == 200
+
+
+def test_logout_clears_session(db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.forms)
+    client = _user_login("trusted", "trustedpass")
+    response = client.post("/auth/logout")
+    assert response.status_code == 204
+    assert "session=null" in response.headers["set-cookie"]

@@ -87,6 +87,11 @@ def authenticate_user(session: Session, username: str, password: str) -> User | 
     return user
 
 
+def password_fingerprint(user: User) -> str:
+    """Stored in the session so it dies with a password change or account re-creation"""
+    return hashlib.sha256(user.password.encode()).hexdigest()[:16]
+
+
 def create_user(
     username: str,
     password: str,
@@ -331,6 +336,13 @@ class ABRAuth(SecurityBase):
         if not user:
             logger.debug("User does not exist", username=censor(username))
             raise RequiresLoginException("User does not exist")
+
+        pwd = request.session.get("pwd")
+        if not isinstance(pwd, str) or not secrets.compare_digest(
+            pwd, password_fingerprint(user)
+        ):
+            logger.debug("Session is outdated", username=censor(username))
+            raise RequiresLoginException()
 
         logger.debug("Logged in with session", username=censor(user.username))
         return user

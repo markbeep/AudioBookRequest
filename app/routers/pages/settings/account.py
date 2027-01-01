@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Security
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Security
 from sqlmodel import Session, select
 
 from app.internal.auth.authentication import ABRAuth, DetailedUser
@@ -49,6 +49,7 @@ def read_account(
 
 @router.post("/hx-password")
 def change_password(
+    request: Request,
     old_password: Annotated[str, Form()],
     password: Annotated[str, Form()],
     confirm_password: Annotated[str, Form()],
@@ -60,6 +61,7 @@ def change_password(
         raise HTTPException(400, "Password change not allowed for current login type")
 
     api_change_password(
+        request,
         ChangePasswordRequest(
             old_password=old_password,
             new_password=password,

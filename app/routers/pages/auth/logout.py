@@ -29,7 +29,7 @@ async def logout(
     session: Annotated[Session, Depends(get_session)],
     _: Annotated[DetailedUser, Security(ABRAuth())],
 ):
-    request.session["sub"] = ""
+    request.session.clear()
 
     login_type = auth_config.get_login_type(session)
     if login_type == LoginTypeEnum.oidc:

@@ -12,6 +12,7 @@ from app.internal.auth.authentication import (
     ABRAuth,
     RequiresLoginException,
     authenticate_user,
+    password_fingerprint,
 )
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
@@ -135,7 +136,9 @@ def login_access_token(
     if login_type == LoginTypeEnum.oidc and not user.root:
         raise ToastException("Not root admin", "error")
 
-    request.session["sub"] = form_data.username
+    request.session.clear()
+    request.session["sub"] = user.username
+    request.session["pwd"] = password_fingerprint(user)
 
     # enforce a refresh and redirect on the client side
     return Response(

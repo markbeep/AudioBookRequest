@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, Security
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, Security
 from pydantic import BaseModel, Field
 from sqlmodel import Session, func, select
 
@@ -11,8 +11,10 @@ from app.internal.auth.authentication import (
     create_api_key,
     create_user,
     is_correct_password,
+    password_fingerprint,
     raise_for_invalid_password,
 )
+from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.models import APIKey, APIKeyResponse, User
 from app.util.db import get_session
 
@@ -135,6 +137,7 @@ def toggle_api_key(
 
 @router.put("/password", status_code=204)
 def change_password(
+    request: Request,
     body: ChangePasswordRequest,
     session: Annotated[Session, Depends(get_session)],
     user: Annotated[DetailedUser, Security(AnyAuth())],
@@ -149,5 +152,9 @@ def change_password(
     old_user.password = new_user.password
     session.add(old_user)
     session.commit()
+
+    if user.login_type in (LoginTypeEnum.forms, LoginTypeEnum.oidc):
+        # keep the session that changed the password logged in
+        request.session["pwd"] = password_fingerprint(old_user)
 
     return Response(status_code=204)

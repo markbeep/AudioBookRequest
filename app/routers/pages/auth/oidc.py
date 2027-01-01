@@ -17,6 +17,7 @@ from sqlmodel import Session, select
 
 from app.internal.auth.authentication import (
     create_user,
+    password_fingerprint,
 )
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
@@ -207,6 +208,7 @@ async def login_oidc(
 
     request.session["sub"] = username
     request.session["exp"] = expires
+    request.session["pwd"] = password_fingerprint(user)
 
     redirect_uri = decoded.get("redirect_uri")
     redirect_uri = (
