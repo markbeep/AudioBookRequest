@@ -43,7 +43,7 @@ def test_page_surfaces_indexer_error(
     prowlarr.state["grab_body"] = {"message": "Download blocked: VIP torrent"}
 
     response = admin_client.post(
-        f"/wishlist/sources/{ASIN}",
+        f"/wishlist/hx-download/{ASIN}",
         data={"guid": "mock-guid-1", "indexer_id": "1"},
         headers={"HX-Request": "true"},
     )
@@ -103,7 +103,9 @@ def test_page_auto_download_redirects_to_prowlarr_settings(
         f"/wishlist/hx-auto-download/{ASIN}", headers={"HX-Request": "true"}
     )
     assert response.status_code == 400
-    assert response.headers["HX-Redirect"] == "/settings/prowlarr?prowlarr_misconfigured=1"
+    assert (
+        response.headers["HX-Redirect"] == "/settings/prowlarr?prowlarr_misconfigured=1"
+    )
     assert admin_client.get("/settings/prowlarr").status_code == 200
 
 

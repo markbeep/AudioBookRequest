@@ -1,12 +1,412 @@
 {#def
-    results: list[AudiobookWishlistResult],
     user: DetailedUser,
-    counts: WishlistCounts,
-    show_sources: bool,
+    data: list[dict[str, object]],
+    item: WishlistItem | None = None,
+    missing = False,
+    sources = None,
 #}
 
-<WishlistLayout title="Wishlist" user={{ user }} counts={{ counts }} page="wishlist">
-<div class="lg:overflow-x-auto lg:h-[75vh] border-b pb-2 border-b-base-200">
-    <Wishlist.Wishlist results={{ results }} user={{ user }} page="wishlist" counts={{ counts }} show_sources={{ show_sources }} />
+<BaseLayout title="Wishlist" user={{ user }}>
+<js.AlpineJS />
+<script type="application/json" id="wishlist-data">
+    {{ data|tojson }}
+</script>
+<div class="w-full flex flex-col gap-3 p-3 md:p-4 lg:h-[calc(100dvh-4rem)]"
+     x-data="wishlist()">
+    <h1 class="text-3xl font-bold">
+        Wishlist
+    </h1>
+
+    <form id="wishlist-filters"
+          class="relative flex flex-wrap gap-2 items-center"
+          @submit.prevent>
+        <label class="input input-sm w-full sm:w-64">
+            <span class="sr-only">Search</span>
+            <icons.Search />
+            <input type="search"
+                   name="q"
+                   x-model="q"
+                   placeholder="Search title, author…" />
+        </label>
+        <fieldset id="wishlist-status" class="join">
+            <legend class="sr-only">Status</legend>
+            {% for value, label in [("pending", "Pending"), ("fulfilled", "Fulfilled"), ("all", "All")] %}
+                <label class="join-item btn btn-sm has-checked:bg-primary has-checked:text-primary-content has-focus-visible:outline-2">
+                    <input type="radio"
+                           class="sr-only"
+                           name="status"
+                           value="{{ value }}"
+                           x-model="status" />
+                    {{ label }}
+                    <span class="badge badge-sm" x-text="counts.{{ value }}"></span>
+                </label>
+            {% endfor %}
+        </fieldset>
+        {% if user.is_admin() %}
+            <details class="dropdown max-sm:static" @click.outside="$el.open = false">
+                <summary class="select select-sm w-fit cursor-pointer">
+                    <span class="label">Requested by</span>
+                    <span x-text="userLabel"></span>
+                </summary>
+                <div class="dropdown-content z-10 mt-1 p-2 w-72 max-sm:inset-x-0 max-sm:w-auto max-h-80 flex flex-col gap-1 bg-base-100 border border-base-300 rounded-box shadow">
+                    <button type="button"
+                            class="link text-sm text-left px-1"
+                            @click="hidden = []">
+                        Show everyone
+                    </button>
+                    {# with many requesters the list needs its own search #}
+                    <label class="input input-sm w-full shrink-0" x-show="allUsers.length > 8">
+                        <span class="sr-only">Find a requester</span>
+                        <icons.Search />
+                        <input type="search" x-model="userQuery" placeholder="Find a requester…" />
+                    </label>
+                    <div class="flex flex-col gap-1 min-h-0 overflow-y-auto">
+                        <template x-for="name in listedUsers" :key="name">
+                            <div class="flex items-center gap-2">
+                                <label class="label text-sm gap-2 cursor-pointer flex-1 min-w-0">
+                                    <input type="checkbox"
+                                           class="checkbox checkbox-sm"
+                                           name="user"
+                                           :value="name"
+                                           :checked="!hidden.includes(name)"
+                                           @change="toggleUser(name)" />
+                                    <span class="truncate" :title="name" x-text="name"></span>
+                                </label>
+                                <button type="button"
+                                        class="link text-xs opacity-70 pr-1"
+                                        :aria-label="'Show only ' + name"
+                                        @click="hidden = allUsers.filter((n) => n !== name)">
+                                    only
+                                </button>
+                            </div>
+                        </template>
+                        <p class="text-sm opacity-70 px-1" x-show="!listedUsers.length">No requester with that name.</p>
+                    </div>
+                </div>
+            </details>
+        {% endif %}
+        <label class="select select-sm w-fit">
+            <span class="label">Sort by</span>
+            <select name="sort" x-model="sort">
+                {% for value, label in [("requested", "Request date"), ("title", "Title"), ("author", "Author"), ("narrator", "Narrator"), ("release", "Release date"), ("length", "Length")] %}
+                    <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+                {% if user.is_admin() %}<option value="requesters">Requesters</option>{% endif %}
+            </select>
+        </label>
+        <label class="select select-sm w-fit">
+            <span class="label">Order</span>
+            <select name="dir" :value="direction" @change="setDir($event.target.value)">
+                {% for value, label in [("asc", "Ascending"), ("desc", "Descending")] %}
+                    <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label class="label text-sm gap-2 cursor-pointer">
+            <input type="checkbox"
+                   class="checkbox checkbox-sm"
+                   name="hide_unreleased"
+                   x-model="hideUnreleased" />
+            Hide unreleased
+        </label>
+    </form>
+
+    <div id="wishlist-loader" hx-sync="this:replace" hidden>
+    </div>
+    <div class="flex-1 min-h-0 lg:grid lg:grid-cols-[38%_1fr] border border-base-300 rounded-box">
+        <div class="lg:overflow-y-auto lg:border-r border-base-300">
+            <div id="wishlist-list" class="flex flex-col" x-cloak>
+                <template x-for="item in visible" :key="item.id">
+                    <a class="wishlist-row flex gap-3 items-center p-2 border-b border-base-300 hover:bg-base-200"
+                       :id="'row-' + item.id"
+                       :href="url(item.id)"
+                       :aria-current="selected === item.id ? 'true' : null"
+                       @click="rowClick($event, item.id)">
+                        <div class="size-12 shrink-0">
+                            <template x-if="item.cover">
+                                <img class="object-cover w-full h-full rounded"
+                                     height="48"
+                                     width="48"
+                                     loading="lazy"
+                                     :src="item.cover"
+                                     alt="" />
+                            </template>
+                            <template x-if="!item.cover">
+                                <div class="flex items-center justify-center w-full h-full rounded bg-neutral opacity-30">
+                                    <icons.PhotoOff />
+                                </div>
+                            </template>
+                        </div>
+                        <div class="flex flex-col min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-1">
+                                <span class="font-semibold truncate" x-text="item.title"></span>
+                                <span class="badge badge-sm badge-outline" x-show="item.manual">Manual</span>
+                                <span class="badge badge-sm badge-outline badge-warning"
+                                      x-show="item.unreleased">Unreleased</span>
+                                <span class="badge badge-sm badge-outline badge-warning" x-show="item.note">Note</span>
+                                <span class="badge badge-sm badge-outline badge-success"
+                                      x-show="status === 'all' && item.fulfilled">Fulfilled</span>
+                            </div>
+                            <div class="flex gap-1 min-w-0 text-xs opacity-70">
+                                <span class="truncate" x-text="meta(item)"></span>
+                                <span class="shrink-0 inline-flex items-center gap-1"
+                                      :id="'hint-' + item.id"
+                                      x-show="item.hint">
+                                    ·
+                                    <span class="loading loading-spinner loading-xs"
+                                          aria-hidden="true"
+                                          x-show="item.hint === 'searching'"></span>
+                                    <span x-text="item.hint"></span>
+                                </span>
+                            </div>
+                        </div>
+                    </a>
+                </template>
+                <template x-if="filtered.length > limit">
+                    <button id="wishlist-more" class="btn btn-ghost m-2" @click="limit += 50">
+                        Load more
+                    </button>
+                </template>
+                <template x-if="!filtered.length">
+                    <div id="wishlist-empty" role="alert" class="alert m-2">
+                        <span class="stroke-info h-6 w-6 shrink-0">
+                            <icons.InfoCircle />
+                        </span>
+                        <span x-show="filtering">
+                            No requests match these filters.
+                            <button type="button" class="link" @click="clearFilters()">Clear filters</button>
+                        </span>
+                        <span x-show="!filtering && !items.length">
+                            No books on your wishlist. Add some books by heading to the
+                            <a preload class="link" href="{{ base_url }}/search">search</a> tab.
+                        </span>
+                        <span x-show="!filtering && items.length && status === 'pending'">No pending requests.</span>
+                        <span x-show="!filtering && items.length && status !== 'pending'">No fulfilled requests yet.</span>
+                    </div>
+                </template>
+            </div>
+        </div>
+        <Wishlist.Detail item={{ item }} user={{ user }} missing={{ missing }} sources={{ sources }} />
+    </div>
 </div>
-</WishlistLayout>
+<script>
+    function wishlist() {
+        const base = {{ base_url|tojson }};
+        const isAdmin = {{ user.is_admin()|tojson }};
+        const pageSize = 50;
+        const pick = (value, allowed, fallback) => allowed.includes(value) ? value : fallback;
+        const cmp = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+        let urlTimer = null;
+        return {
+            items: JSON.parse(document.getElementById("wishlist-data").textContent),
+            isAdmin,
+            status: "pending",
+            q: "",
+            hidden: [],
+            userQuery: "",
+            hideUnreleased: false,
+            sort: "requested",
+            dir: "",
+            limit: pageSize,
+            selected: "",
+
+            init() {
+                this.readUrl();
+                for (const key of ["status", "q", "hidden", "hideUnreleased", "sort", "dir"]) {
+                    this.$watch(key, () => {
+                        this.limit = pageSize;
+                        clearTimeout(urlTimer);
+                        urlTimer = setTimeout(() => history.replaceState(null, "", this.url(this.selected)), 300);
+                    });
+                }
+                window.addEventListener("popstate", () => {
+                    this.readUrl();
+                    this.loadPanel(this.selected);
+                });
+                window.addEventListener("wishlist-changed", (event) => this.changed(event.detail));
+                window.addEventListener("wishlist-hint", (event) => {
+                    const item = this.items.find((i) => i.id === event.detail.id);
+                    if (item) item.hint = event.detail.hint;
+                });
+            },
+
+            readUrl() {
+                const params = new URLSearchParams(location.search);
+                this.status = pick(params.get("status"), ["pending", "fulfilled", "all"], "pending");
+                this.q = params.get("q") || "";
+                const only = params.getAll("only");
+                this.hidden = only.length ?
+                    this.allUsers.filter((n) => !only.includes(n)) :
+                    params.getAll("hide").filter((n) => this.allUsers.includes(n));
+                this.hideUnreleased = ["1", "true", "on"].includes((params.get("hide_unreleased") || "").toLowerCase());
+                this.sort = pick(params.get("sort"), ["requested", "title", "author", "narrator", "release", "length", ...(this.isAdmin ? ["requesters"] : [])], "requested");
+                this.dir = "";
+                this.setDir(pick(params.get("dir"), ["asc", "desc"], ""));
+                this.selected = params.get("selected") || "";
+            },
+
+            url(selected) {
+                const params = new URLSearchParams();
+                if (this.status !== "pending") params.set("status", this.status);
+                if (this.q.trim()) params.set("q", this.q.trim());
+                // the shorter list goes in the URL: "only tom" among 100 people must not name the other 99
+                const shown = this.allUsers.filter((n) => !this.hidden.includes(n));
+                if (shown.length && shown.length < this.hidden.length) shown.forEach((n) => params.append("only", n));
+                else this.hidden.forEach((n) => params.append("hide", n));
+                if (this.hideUnreleased) params.set("hide_unreleased", "1");
+                if (this.sort !== "requested") params.set("sort", this.sort);
+                if (this.dir && this.dir !== this.defaultDir) params.set("dir", this.dir);
+                if (selected) params.set("selected", selected);
+                const query = params.toString();
+                return base + "/wishlist" + (query ? "?" + query : "");
+            },
+
+            get defaultDir() {
+                return this.sort === "requested" && !this.isAdmin ? "desc" : "asc";
+            },
+
+            get direction() {
+                return this.dir || this.defaultDir;
+            },
+
+            setDir(value) {
+                this.dir = value === this.defaultDir ? "" : value;
+            },
+
+            // requesters as the list knows them; empty for non-admins
+            get allUsers() {
+                return [...new Set(this.items.flatMap((i) => i.requesters))].sort();
+            },
+
+            get listedUsers() {
+                const q = this.userQuery.trim().toLowerCase();
+                return this.allUsers.filter((n) => n.toLowerCase().includes(q));
+            },
+
+            get userLabel() {
+                const shown = this.allUsers.filter((n) => !this.hidden.includes(n));
+                if (shown.length === this.allUsers.length) return "Everyone";
+                return shown.length === 1 ? shown[0] : shown.length + " of " + this.allUsers.length;
+            },
+
+            toggleUser(name) {
+                this.hidden = this.hidden.includes(name) ? this.hidden.filter((n) => n !== name) : [...this.hidden, name];
+            },
+
+            get filtering() {
+                return Boolean(this.q.trim() || this.hidden.length || this.hideUnreleased);
+            },
+
+            get matching() {
+                const q = this.q.trim().toLowerCase();
+                return this.items.filter((i) =>
+                    i.search.includes(q) &&
+                    // hidden when everyone who asked for it is filtered out
+                    !(this.hidden.length && i.requesters.every((r) => this.hidden.includes(r))) &&
+                    !(this.hideUnreleased && i.unreleased)
+                );
+            },
+
+            get counts() {
+                const matching = this.matching;
+                const fulfilled = matching.filter((i) => i.fulfilled).length;
+                return {
+                    pending: matching.length - fulfilled,
+                    fulfilled,
+                    all: matching.length
+                };
+            },
+
+            get filtered() {
+                const sign = this.direction === "desc" ? -1 : 1;
+                const list = this.matching
+                    .filter((i) => this.status === "all" || i.fulfilled === (this.status === "fulfilled"))
+                    .sort((a, b) => cmp(a.requested, b.requested) || cmp(a.title.toLowerCase(), b.title.toLowerCase()));
+                const key = {
+                    requested: (i) => i.requested,
+                    title: (i) => i.title.toLowerCase(),
+                    author: (i) => i.author.toLowerCase() || null,
+                    narrator: (i) => i.narrator.toLowerCase() || null,
+                    release: (i) => i.release,
+                    length: (i) => i.length || null,
+                    requesters: (i) => i.requesters.length,
+                } [this.sort];
+                // requests without a value for the sorted column go last in both directions
+                const known = list.filter((i) => key(i) !== null).sort((a, b) => sign * cmp(key(a), key(b)));
+                return known.concat(list.filter((i) => key(i) === null));
+            },
+
+            get visible() {
+                return this.filtered.slice(0, this.limit);
+            },
+
+            meta(item) {
+                // the row shows the value it is sorted by
+                const who = this.sort === "narrator" ? item.narrator : item.author;
+                const parts = who ? [who] : [];
+                if (this.sort === "length" && item.length) parts.push(item.length + " hrs");
+                if (this.isAdmin) {
+                    const more = item.requesters.length - 2;
+                    parts.push(item.requesters.slice(0, 2).join(", ") + (more > 0 ? " +" + more : ""));
+                }
+                parts.push(item.ago);
+                return parts.join(" · ");
+            },
+
+            clearFilters() {
+                this.status = "pending";
+                this.q = "";
+                this.hidden = [];
+                this.hideUnreleased = false;
+                this.sort = "requested";
+                this.dir = "";
+            },
+
+            rowClick(event, id) {
+                if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+                event.preventDefault();
+                this.select(id);
+            },
+
+            select(id) {
+                if (id !== this.selected) {
+                    this.selected = id;
+                    clearTimeout(urlTimer);
+                    history.pushState(null, "", this.url(id));
+                }
+                this.loadPanel(id);
+            },
+
+            loadPanel(id) {
+                htmx.ajax("GET", base + "/wishlist/hx-detail" + (id ? "/" + encodeURIComponent(id) : ""), {
+                    source: "#wishlist-loader",
+                    target: "#wishlist-detail",
+                    swap: "outerHTML",
+                });
+            },
+
+            changed({
+                id,
+                item,
+                stay
+            }) {
+                const index = this.filtered.findIndex((i) => i.id === id);
+                const at = this.items.findIndex((i) => i.id === id);
+                if (at >= 0 && item) this.items[at] = item;
+                else if (at >= 0) this.items.splice(at, 1);
+                if (this.selected !== id) return;
+                const list = this.filtered;
+                if (stay || list.some((i) => i.id === id)) {
+                    this.loadPanel(id);
+                    return;
+                }
+                const next = list.length ? (list[index] || list[list.length - 1]).id : "";
+                this.selected = next;
+                clearTimeout(urlTimer);
+                history.replaceState(null, "", this.url(next));
+                this.loadPanel(next);
+            },
+        };
+    }
+</script>
+</BaseLayout>

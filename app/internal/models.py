@@ -163,10 +163,10 @@ class ManualBookRequest(BaseSQLModel, table=True):
     narrators: list[str] = Field(default_factory=list, sa_column=Column(JSON))
     publish_date: str | None = None
     additional_info: str | None = None
+    # shown as the request date, so it must not move when a note or status changes
     updated_at: datetime = Field(
         default_factory=datetime.now,
         sa_column=Column(
-            onupdate=func.now(),
             server_default=func.now(),
             type_=DateTime,
             nullable=False,

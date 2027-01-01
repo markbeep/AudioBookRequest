@@ -83,7 +83,7 @@ Then head to http://localhost:8000.
 
 ### Auto download
 
-Auto-downloading enables requests by `Trusted` and `Admin` users to directly start downloading once requested.
+Auto-downloading enables requests by `Trusted` and `Admin` users to directly start downloading once requested. Only admins can search for sources or pick a download by hand. `Trusted` users can start an auto-download on their own requests, on the wishlist or through the API.
 
 1. Ensure your Prowlarr instance is correctly set up with any indexers and download clients you want. [More info](https://prowlarr.com/).
 2. On Prowlarr, head to `Settings>General` and copy the `API Key`.

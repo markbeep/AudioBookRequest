@@ -111,7 +111,8 @@ async def raise_toast(request: Request, exc: ToastException):
         toast_error=toast_error,
         toast_success=toast_success,
         toast_info=toast_info,
-        headers={"HX-Retarget": "#toast-block"}
+        # the triggering element may use hx-swap="none", which would drop the toast
+        headers={"HX-Retarget": "#toast-block", "HX-Reswap": "innerHTML"}
         | ({"HX-Refresh": "true"} if exc.force_refresh else {}),
     )
 
