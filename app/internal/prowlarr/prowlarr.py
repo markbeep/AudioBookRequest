@@ -1,6 +1,7 @@
 import html
 import json
 import posixpath
+import re
 import time
 import uuid
 from datetime import datetime
@@ -34,7 +35,7 @@ from app.internal.prowlarr.util import (
     prowlarr_source_cache,
 )
 from app.util.connection import USER_AGENT
-from app.util.log import logger
+from app.util.log import log_url, logger
 
 
 class DownloadFailed(Exception):
@@ -59,13 +60,18 @@ def _info_hash_from_magnet(magnet_url: str) -> str | None:
 async def _get_torrent_info_hash(
     client_session: ClientSession, download_url: str
 ) -> str | None:
-    logger.debug("Fetching torrent info hash", download_url=download_url)
+    logger.debug(
+        "Fetching torrent info hash", download_url=log_url(download_url, keep_path=True)
+    )
     try:
         async with client_session.get(
             download_url, headers={"User-Agent": USER_AGENT}
         ) as r:
             if not r.ok:
-                logger.error("Failed to fetch torrent", download_url=download_url)
+                logger.error(
+                    "Failed to fetch torrent",
+                    download_url=log_url(download_url, keep_path=True),
+                )
                 return None
             content = await r.read()
             try:
@@ -74,7 +80,7 @@ async def _get_torrent_info_hash(
             except (MetainfoError, ReadError, BdecodeError) as e:
                 logger.error(
                     "Error reading torrent info hash",
-                    download_url=download_url,
+                    download_url=log_url(download_url, keep_path=True),
                     error=str(e),
                 )
     except NonHttpUrlRedirectClientError as e:
@@ -82,12 +88,16 @@ async def _get_torrent_info_hash(
         location = str(cast(object, e.args[0])) if e.args else ""
         logger.debug(
             "Torrent download redirected",
-            download_url=download_url,
+            download_url=log_url(download_url, keep_path=True),
             location=location,
         )
         return _info_hash_from_magnet(location)
     except Exception as e:
-        logger.error("Failed to fetch torrent", download_url=download_url, error=str(e))
+        logger.error(
+            "Failed to fetch torrent",
+            download_url=log_url(download_url, keep_path=True),
+            error=str(e),
+        )
     return None
 
 
@@ -328,7 +338,12 @@ async def query_prowlarr(
         logger.error(
             "Failed to query Prowlarr",
             error=str(e),
-            prowlarr_response=prowlarr_text,
+            # download URLs in the body carry ?apikey=
+            prowlarr_response=re.sub(
+                r"apikey=[^&\"'\s]*", "apikey=***", prowlarr_text, flags=re.IGNORECASE
+            )[:300]
+            if prowlarr_text
+            else None,
             elapsed_time=elapsed_time,
         )
         return []
@@ -384,7 +399,13 @@ async def query_prowlarr(
                     )
                 )
         except KeyError as e:
-            logger.error("Failed to parse source", source=result, keyerror=str(e))
+            logger.error(
+                "Failed to parse source",
+                guid=result.guid,
+                title=result.title,
+                indexer=result.indexer,
+                keyerror=str(e),
+            )
 
     # add additional metadata using any available indexers
     container = SessionContainer(session=session, client_session=client_session)

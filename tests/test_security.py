@@ -1,6 +1,9 @@
 import base64
 import hashlib
 import json
+import os
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -1314,3 +1317,70 @@ def test_indexer_info_url_must_be_http(
     if linked:
         assert 'rel="noopener noreferrer"' in response.text
         assert 'target="_blank"' in response.text
+
+
+def test_log_level_is_honoured() -> None:
+    code = (
+        "from app.util.log import logger, snapshot_logs\n"
+        "logger.debug('DEBUG-LINE'); logger.error('ERROR-LINE')\n"
+        "messages = ' '.join(e['message'] for e in snapshot_logs())\n"
+        "assert 'DEBUG-LINE' not in messages and 'ERROR-LINE' in messages\n"
+    )
+    env = os.environ | {"ABR_APP__LOG_LEVEL": "ERROR"}
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def _buffered_logs() -> str:
+    return "\n".join(e["message"] for e in snapshot_logs())
+
+
+def test_notification_secrets_are_not_logged(
+    admin_client: TestClient, mock_server: MockServer
+) -> None:
+    response = admin_client.post(
+        "/api/settings/notifications/test",
+        json={
+            "name": "n",
+            "url": f"{mock_server.base_url}/notify/TOKEN",
+            "event_type": "onNewRequest",
+            "body": "{}",
+            "body_type": "json",
+            "headers": json.dumps({"Authorization": "Bearer SECRET"}),
+        },
+    )
+    assert response.status_code == 200, response.text
+    assert mock_server.state["notification_payloads"]
+    logs = _buffered_logs()
+    assert "Sending notification" in logs
+    assert "TOKEN" not in logs and "SECRET" not in logs
+
+
+def test_prowlarr_parse_failure_does_not_log_api_key(
+    admin_client: TestClient, prowlarr: MockServer
+) -> None:
+    result = prowlarr.state["search_results"][0]
+    result["downloadUrl"] = f"{result['downloadUrl']}?apikey=SECRET3"
+    result["size"] = "not a number"
+    _ = admin_client.post(f"/api/requests/{ASIN}/auto-download")
+    logs = _buffered_logs()
+    assert "Failed to query Prowlarr" in logs
+    assert "SECRET3" not in logs
+
+
+def test_download_url_secret_is_not_logged(
+    admin_client: TestClient, prowlarr: MockServer
+) -> None:
+    result = prowlarr.state["search_results"][0]
+    result["downloadUrl"] = f"{result['downloadUrl']}?apikey=SECRET2"
+    response = admin_client.post(f"/api/requests/{ASIN}/auto-download")
+    assert response.status_code == 204, response.text
+    logs = _buffered_logs()
+    assert "Fetching torrent info hash" in logs
+    assert "SECRET2" not in logs

@@ -3,9 +3,12 @@ import re
 import threading
 from collections import deque
 from typing import TypedDict
+from urllib.parse import urlsplit
 
 import structlog
 from structlog.typing import EventDict
+
+from app.internal.env_settings import Settings
 
 
 class LogEntry(TypedDict):
@@ -47,6 +50,23 @@ def _capture_log_event(
     return event_dict
 
 
+def log_url(url: str, keep_path: bool = False) -> str:
+    """Scheme and host (and path if keep_path) only: query, fragment and credentials can hold secrets."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        if parts.port is not None:
+            host += f":{parts.port}"
+    except ValueError:
+        return "<invalid url>"
+    return f"{parts.scheme}://{host}{parts.path if keep_path else '/...'}"
+
+
+def _log_level() -> int:
+    level = logging.getLevelNamesMapping().get(Settings().app.log_level.upper())
+    return logging.INFO if level is None else level
+
+
 structlog.configure(
     processors=[
         structlog.contextvars.merge_contextvars,
@@ -58,7 +78,7 @@ structlog.configure(
         _capture_log_event,
         structlog.dev.ConsoleRenderer(),
     ],
-    wrapper_class=structlog.make_filtering_bound_logger(logging.NOTSET),
+    wrapper_class=structlog.make_filtering_bound_logger(_log_level()),
     context_class=dict,
     logger_factory=structlog.PrintLoggerFactory(),
     cache_logger_on_first_use=False,

@@ -24,7 +24,7 @@ os.environ.update(
         "ABR_APP__BASE_URL": "",
         "ABR_APP__DEBUG": "false",
         "ABR_APP__OPENAPI_ENABLED": "true",
-        "ABR_APP__LOG_LEVEL": "ERROR",
+        "ABR_APP__LOG_LEVEL": "DEBUG",
     }
 )
 os.chdir(ROOT)

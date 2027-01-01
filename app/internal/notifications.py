@@ -2,7 +2,7 @@ import json
 import re
 from typing import cast
 
-from aiohttp import ClientSession, InvalidUrlClientError
+from aiohttp import ClientResponse, ClientSession, InvalidUrlClientError
 from sqlmodel import Session, select
 
 from app.internal.models import (
@@ -15,7 +15,7 @@ from app.internal.models import (
 )
 from app.util import json_type
 from app.util.db import get_session
-from app.util.log import logger
+from app.util.log import log_url, logger
 
 PLACEHOLDER_COVER_URL = "https://picsum.photos/id/24/500/500"
 
@@ -82,11 +82,17 @@ def _render_body(
     return _substitute(notification.body, values)
 
 
+def _raise_for_status(response: ClientResponse) -> None:
+    # aiohttp's ClientResponseError text contains the full URL, which can hold a token
+    if not response.ok:
+        raise ValueError(f"Notification service returned status {response.status}")
+
+
 async def _send(
     body: str | json_type.JSON,
     notification: Notification,
     client_session: ClientSession,
-):
+) -> int | None:
     try:
         if notification.body_type == NotificationBodyTypeEnum.json:
             async with client_session.post(
@@ -94,19 +100,21 @@ async def _send(
                 json=body,
                 headers=notification.headers,
             ) as response:
-                response.raise_for_status()
-                return await response.text()
+                _raise_for_status(response)
+                return response.status
         elif notification.body_type == NotificationBodyTypeEnum.text:
             async with client_session.post(
                 notification.url,
                 data=body,
                 headers=notification.headers,
             ) as response:
-                response.raise_for_status()
-                return await response.text()
+                _raise_for_status(response)
+                return response.status
     except InvalidUrlClientError:
-        logger.error("Failed to send notification. Invalid URL", url=notification.url)
-        raise ValueError(f"Invalid URL: url={notification.url}") from None
+        logger.error(
+            "Failed to send notification. Invalid URL", url=log_url(notification.url)
+        )
+        raise ValueError("Invalid URL") from None
 
 
 async def send_notification(
@@ -114,7 +122,7 @@ async def send_notification(
     notification: Notification,
     book_asin: str | None = None,
     other_replacements: dict[str, str] | None = None,
-) -> str | None:
+) -> int | None:
     if other_replacements is None:
         other_replacements = {}
     book_title = None
@@ -151,26 +159,26 @@ async def send_notification(
 
     logger.info(
         "Sending notification",
-        url=notification.url,
+        url=log_url(notification.url),
         body=body,
         event_type=notification.event.value,
         body_type=notification.body_type.value,
-        headers=notification.headers,
+        headers=list(notification.headers),
     )
 
     try:
         async with ClientSession() as client_session:
-            resp = await _send(body, notification, client_session)
+            status = await _send(body, notification, client_session)
         logger.info(
             "Individual notification sent successfully",
-            url=notification.url,
-            response=resp,
+            url=log_url(notification.url),
+            status=status,
         )
-        return resp
+        return status
     except Exception as e:
         logger.error(
             "Failed to send individual notification",
-            url=notification.url,
+            url=log_url(notification.url),
             body=body,
             error=str(e),
         )
@@ -201,7 +209,7 @@ async def send_all_notifications(
             except Exception as e:
                 logger.error(
                     "Failed to send notification",
-                    url=notification.url,
+                    url=log_url(notification.url),
                     error=str(e),
                 )
 
@@ -233,11 +241,11 @@ async def send_manual_notification(
 
         logger.info(
             "Sending manual notification",
-            url=notification.url,
+            url=log_url(notification.url),
             body=body,
             event_type=notification.event.value,
             body_type=notification.body_type.value,
-            headers=notification.headers,
+            headers=list(notification.headers),
         )
 
         async with ClientSession() as client_session:

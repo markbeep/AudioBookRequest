@@ -297,7 +297,7 @@ class ABRAuth(SecurityBase):
             logger.error(
                 "Failed to validate user model",
                 exc_info=e,
-                user=standard_user.model_dump(),
+                user=standard_user.model_dump(exclude={"password"}),
             )
             raise RequiresLoginException(
                 "Failed to validate user model. Please log in again."
