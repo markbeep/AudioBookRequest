@@ -62,6 +62,11 @@ def read_init(session: Annotated[Session, Depends(get_session)]):
         login_type = None
 
     if init_username and init_password:
+        if len(init_password) < auth_config.get_min_password_length(session):
+            logger.warning(
+                "Initial root password is shorter than the minimum password length",
+                min_length=auth_config.get_min_password_length(session),
+            )
         logger.info(
             "Initial root credentials provided. Skipping init page.",
             username=censor(init_username),

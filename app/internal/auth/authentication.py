@@ -28,6 +28,8 @@ from app.util.db import get_session
 from app.util.log import logger
 
 ph = PasswordHasher()
+# verified against for unknown users so they take as long as known ones
+_dummy_hash = ph.hash(secrets.token_urlsafe(16))
 
 
 class DetailedUser(User):
@@ -72,6 +74,10 @@ def is_correct_password(user: User, password: str) -> bool:
 def authenticate_user(session: Session, username: str, password: str) -> User | None:
     user = session.get(User, username)
     if not user:
+        try:
+            ph.verify(_dummy_hash, password)
+        except VerifyMismatchError:
+            pass
         return None
 
     try:

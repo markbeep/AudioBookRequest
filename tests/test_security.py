@@ -6,17 +6,19 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Literal, override
 from urllib.parse import parse_qs, urlsplit
 
 import jwt
 import pytest
 import requests
+from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from itsdangerous import TimestampSigner
 from sqlmodel import Session, delete, select
 
 import app.main
-from app.internal.auth import session_middleware
+from app.internal.auth import authentication, session_middleware
 from app.internal.auth.authentication import create_api_key, create_user, ph
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
@@ -804,3 +806,102 @@ def test_logout_clears_session(db: Session) -> None:
     response = client.post("/auth/logout")
     assert response.status_code == 204
     assert "session=null" in response.headers["set-cookie"]
+
+
+class _SpyHasher(PasswordHasher):
+    def __init__(self) -> None:
+        super().__init__()
+        self.hashes: list[str] = []
+
+    @override
+    def verify(self, hash: str | bytes, password: str | bytes) -> Literal[True]:
+        self.hashes.append(str(hash))
+        return super().verify(hash, password)
+
+
+def test_unknown_user_login_verifies_a_hash(
+    anon_client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.forms)
+    spy = _SpyHasher()
+    monkeypatch.setattr(authentication, "ph", spy)
+    response = anon_client.post(
+        "/auth/login/hx-login", data={"username": "nobody", "password": "guess"}
+    )
+    assert "Invalid login" in response.text
+    assert len(spy.hashes) == 1
+
+
+def _failed_login(ip: str, username: str = "root"):
+    client = TestClient(app.main.app, client=(ip, 1234), raise_server_exceptions=False)
+    return client.post(
+        "/auth/login/hx-login", data={"username": username, "password": "wrong"}
+    )
+
+
+def test_failed_logins_are_throttled(db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.forms)
+    for _ in range(10):
+        assert "Invalid login" in _failed_login("10.0.0.1").text
+    assert "Too many failed logins" in _failed_login("10.0.0.1").text
+    assert "Too many failed logins" in _failed_login("10.0.0.1", "ROOT").text
+    assert "Invalid login" in _failed_login("10.0.0.1", "trusted").text
+    assert "Invalid login" in _failed_login("10.0.0.2").text
+
+    client = TestClient(
+        app.main.app, client=("10.0.0.1", 1), raise_server_exceptions=False
+    )
+    response = client.post(
+        "/auth/login/hx-login", data={"username": "root", "password": "rootpass"}
+    )
+    assert "Too many failed logins" in response.text
+    assert "session" not in client.cookies
+
+
+def test_successful_login_clears_throttle(db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.forms)
+    for _ in range(9):
+        _ = _failed_login("10.0.0.3")
+    client = TestClient(
+        app.main.app, client=("10.0.0.3", 1), raise_server_exceptions=False
+    )
+    response = client.post(
+        "/auth/login/hx-login", data={"username": "root", "password": "rootpass"}
+    )
+    assert "HX-Redirect" in response.headers
+    for _ in range(10):
+        assert "Invalid login" in _failed_login("10.0.0.3").text
+
+
+def test_oidc_backup_login_hides_non_root(anon_client: TestClient, db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
+    response = anon_client.post(
+        "/auth/login/hx-login",
+        data={"username": "trusted", "password": "trustedpass"},
+    )
+    assert "Invalid login" in response.text
+    assert "HX-Redirect" not in response.headers
+
+
+def test_concurrent_failed_logins_are_throttled(db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.forms)
+
+    def attempt(_: int) -> str:
+        return _failed_login("10.0.0.4").text
+
+    with ThreadPoolExecutor(40) as pool:
+        texts = list(pool.map(attempt, range(60)))
+    assert sum("Invalid login" in t for t in texts) <= 10
+    assert sum("Too many failed logins" in t for t in texts) >= 50
+
+
+def test_default_min_password_length(admin_client: TestClient, db: Session) -> None:
+    auth_config.delete(db, "min_password_length")
+    response = admin_client.post(
+        "/api/users/", json={"username": "shortpw", "password": "1234567"}
+    )
+    assert response.status_code == 400
+    response = admin_client.post(
+        "/api/users/", json={"username": "longpw", "password": "12345678"}
+    )
+    assert response.status_code == 201

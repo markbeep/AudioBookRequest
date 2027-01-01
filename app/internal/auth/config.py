@@ -47,7 +47,7 @@ class AuthConfig(StringConfigCache[AuthConfigKey]):
         self.set_int(session, "access_token_expiry_minutes", expiry)
 
     def get_min_password_length(self, session: Session) -> int:
-        return self.get_int(session, "min_password_length", 1)
+        return self.get_int(session, "min_password_length", 8)
 
     def set_min_password_length(self, session: Session, min_password_length: int):
         self.set_int(session, "min_password_length", min_password_length)

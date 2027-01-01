@@ -61,6 +61,7 @@ from tests.constants import ASIN, FULFILLED_ASIN, MANUAL_ID
 models.BaseSQLModel.metadata.create_all(engine)
 
 import app.main
+from app.routers.pages.auth import login
 from tests import mock_services
 
 
@@ -71,6 +72,7 @@ def _flush_caches() -> None:
     search_suggestions_cache.clear()
     sims_cache.clear()
     MamIndexer.results.clear()
+    login.failed_logins.clear()
 
 
 def _seed() -> None:
@@ -124,6 +126,8 @@ def _seed() -> None:
 
         auth_config.set_login_type(session, LoginTypeEnum.basic)
         auth_config.get_auth_secret(session)
+        # tests use short passwords
+        auth_config.set_min_password_length(session, 1)
 
 
 @pytest.fixture(scope="session")

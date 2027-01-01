@@ -1,4 +1,5 @@
 import secrets
+import threading
 import time
 from typing import Annotated
 from urllib.parse import urlencode
@@ -25,6 +26,26 @@ from app.util.templates import catalog_response
 from app.util.toast import ToastException
 
 router = APIRouter(prefix="/login")
+
+MAX_FAILED_LOGINS = 10
+FAILED_LOGIN_WINDOW = 5 * 60
+# shortcut: per process, keyed on client IP and username; move to the DB if that matters
+failed_logins: dict[tuple[str, str], list[float]] = {}
+_failed_logins_lock = threading.Lock()
+
+
+def _register_attempt(key: tuple[str, str]) -> bool:
+    """Count a login attempt before verifying it; False if the key is throttled"""
+    now = time.time()
+    cutoff = now - FAILED_LOGIN_WINDOW
+    with _failed_logins_lock:
+        for k in [k for k, v in failed_logins.items() if v[-1] <= cutoff]:
+            del failed_logins[k]
+        attempts = [t for t in failed_logins.get(key, []) if t > cutoff]
+        if len(attempts) >= MAX_FAILED_LOGINS:
+            return False
+        failed_logins[key] = attempts + [now]
+        return True
 
 
 @router.get("")
@@ -127,14 +148,19 @@ def login_access_token(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     redirect_uri: Annotated[str, Form()] = "/",
 ):
+    key = (request.client.host if request.client else "", form_data.username.lower())
+    if not _register_attempt(key):
+        raise ToastException("Too many failed logins, try again later", "error")
+
     user = authenticate_user(session, form_data.username, form_data.password)
-    if not user:
+    # only admins can use the backup forms login
+    if not user or (
+        auth_config.get_login_type(session) == LoginTypeEnum.oidc and not user.root
+    ):
         raise ToastException("Invalid login", "error")
 
-    # only admins can use the backup forms login
-    login_type = auth_config.get_login_type(session)
-    if login_type == LoginTypeEnum.oidc and not user.root:
-        raise ToastException("Not root admin", "error")
+    with _failed_logins_lock:
+        _ = failed_logins.pop(key, None)
 
     request.session.clear()
     request.session["sub"] = user.username
