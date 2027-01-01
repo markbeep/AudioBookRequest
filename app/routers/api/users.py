@@ -36,7 +36,6 @@ class UserCreate(BaseModel):
     group: GroupEnum = Field(
         GroupEnum.untrusted, description="User group (untrusted, trusted, admin)"
     )
-    root: bool = Field(False, description="Whether to create as root admin user")
     extra_data: str | None = Field(None, description="Optional extra data for the user")
 
 
@@ -141,7 +140,6 @@ def create_new_user(
         username=user_data.username,
         password=user_data.password,
         group=user_data.group,
-        root=user_data.root,
         extra_data=user_data.extra_data,
     )
 
@@ -153,14 +151,14 @@ def create_new_user(
 
 @router.put("/{username}", response_model=UserResponse)
 def update_user(
-    _: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
+    current_user: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
     session: Annotated[Session, Depends(get_session)],
     username: str,
     user_data: UserUpdate,
 ):
     """
     Updates the specified user's password and/or group.
-    Root users cannot have their group changed.
+    Root users cannot have their group changed and can only be changed by root.
 
     **Requires:** Admin privileges
     """
@@ -169,6 +167,12 @@ def update_user(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found",
+        )
+
+    if user.root and not current_user.root:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only root can change root users",
         )
 
     if user.root and user_data.group is not None:
@@ -217,7 +221,7 @@ def delete_user(
 ):
     """
     Permanently removes the specified user from the system.
-    Cannot delete own user or root users.
+    Cannot delete own user. Only root can delete root users.
 
     **Requires:** Admin privileges
     """
@@ -234,7 +238,7 @@ def delete_user(
             detail="User not found",
         )
 
-    if user.root:
+    if user.root and not current_user.root:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cannot delete root user",

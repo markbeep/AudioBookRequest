@@ -63,7 +63,6 @@ def create_new_user(
                 username=username,
                 password=password,
                 group=GroupEnum[group],
-                root=False,
                 extra_data=None,
             ),
             session,

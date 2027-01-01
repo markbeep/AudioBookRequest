@@ -87,10 +87,10 @@
                                    hx-target="#user-list"
                                    hx-swap="outerHTML" />
                         </td>
-                        <td {% if u.root %}title="Can't delete the root admin" {% elif u.is_self(user.username) %} title="Can't delete yourself" {% endif %}>
+                        <td {% if u.is_self(user.username) %} title="Can't delete yourself" {% elif u.root and not user.root %}title="Can't delete the root admin" {% endif %}>
                             <button class="btn btn-square btn-ghost"
                                     onclick="delete_modal_{{ loop.index }}.showModal()"
-                                    {% if u.is_self(user.username) or u.root %}disabled{% endif %}>
+                                    {% if u.is_self(user.username) or (u.root and not user.root) %}disabled{% endif %}>
                                 <icons.Trash />
                             </button>
                             <dialog id="delete_modal_{{ loop.index }}" class="modal">

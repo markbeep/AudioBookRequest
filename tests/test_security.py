@@ -14,13 +14,20 @@ from sqlmodel import Session, delete, select
 
 import app.main
 from app.internal.auth import session_middleware
-from app.internal.auth.authentication import create_api_key, ph
+from app.internal.auth.authentication import create_api_key, create_user, ph
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.auth.oidc_config import oidc_config
-from app.internal.models import APIKey, AudiobookRequest, ManualBookRequest, User
+from app.internal.models import (
+    APIKey,
+    AudiobookRequest,
+    GroupEnum,
+    ManualBookRequest,
+    User,
+)
 from app.util import fetch_js
 from app.util.log import snapshot_logs
+from tests.conftest import _basic  # pyright: ignore[reportPrivateUsage]
 from tests.http import as_dict, json_list, json_object
 from tests.mock_services import MockServer
 
@@ -665,3 +672,38 @@ def test_security_settings_reject_api_key_login(
     )
     assert response.status_code == 400
     assert auth_config.get_login_type(db) == LoginTypeEnum.basic
+
+
+def _admin2(db: Session, root: bool = False) -> TestClient:
+    db.add(create_user("admin2", "admin2pass", GroupEnum.admin, root=root))
+    db.commit()
+    return TestClient(
+        app.main.app,
+        headers=_basic("admin2", "admin2pass"),
+        raise_server_exceptions=False,
+    )
+
+
+def test_only_root_manages_root_users(admin_client: TestClient, db: Session) -> None:
+    admin2 = _admin2(db)
+    response = admin2.post(
+        "/api/users/", json={"username": "sneaky", "password": "pw", "root": True}
+    )
+    assert response.status_code == 201, response.text
+    assert json_object(response)["root"] is False
+    response = admin2.put("/api/users/root", json={"password": "hijacked"})
+    assert response.status_code == 403
+    response = admin2.put("/api/users/root", json={"extra_data": "x"})
+    assert response.status_code == 403
+    assert admin2.delete("/api/users/root").status_code == 400
+    response = admin_client.put("/api/users/root", json={"extra_data": "x"})
+    assert response.status_code == 200, response.text
+
+
+def test_root_can_delete_other_root(admin_client: TestClient, db: Session) -> None:
+    _ = _admin2(db, root=True)
+    assert admin_client.delete("/api/users/root").status_code == 400
+    assert admin_client.delete("/api/users/admin2").status_code == 204
+    db.expire_all()
+    assert db.get(User, "admin2") is None
+    assert db.get(User, "root") is not None
