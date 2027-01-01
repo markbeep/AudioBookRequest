@@ -1,6 +1,7 @@
 import hashlib
 import secrets
 import time
+import unicodedata
 from datetime import datetime
 from math import inf
 from typing import Annotated, final
@@ -62,6 +63,20 @@ def raise_for_invalid_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Password must be at least {min_password_length} characters long",
         )
+
+
+def validate_username(username: str) -> str:
+    """Usernames end up in URL paths, so keep out characters that change the target"""
+    if not 1 <= len(username) <= 100:
+        raise ValueError("Username must be between 1 and 100 characters long")
+    if username != username.strip():
+        raise ValueError("Username cannot start or end with whitespace")
+    if any(c in "/\\#?%" or unicodedata.category(c) == "Cc" for c in username):
+        raise ValueError("Username cannot contain / \\ # ? % or control characters")
+    # browsers resolve these as path segments even when percent-encoded
+    if username in (".", ".."):
+        raise ValueError("Username cannot be . or ..")
+    return username
 
 
 def is_correct_password(user: User, password: str) -> bool:

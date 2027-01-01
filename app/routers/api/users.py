@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Security, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlmodel import Session, func, select
 
 from app.internal.auth.authentication import (
@@ -9,6 +9,7 @@ from app.internal.auth.authentication import (
     DetailedUser,
     create_user,
     raise_for_invalid_password,
+    validate_username,
 )
 from app.internal.models import GroupEnum, User
 from app.util.db import get_session
@@ -37,6 +38,11 @@ class UserCreate(BaseModel):
         GroupEnum.untrusted, description="User group (untrusted, trusted, admin)"
     )
     extra_data: str | None = Field(None, description="Optional extra data for the user")
+
+    @field_validator("username")
+    @classmethod
+    def _validate_username(cls, username: str) -> str:
+        return validate_username(username)
 
 
 class UserUpdate(BaseModel):

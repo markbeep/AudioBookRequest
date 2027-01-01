@@ -51,7 +51,7 @@
                                     class="select w-full"
                                     required
                                     {% if u.root %}disabled{% endif %}
-                                    hx-patch="{{ base_url }}/settings/users/hx-update/{{ u.username }}"
+                                    hx-patch="{{ base_url }}/settings/users/hx-update/{{ u.username | urlencode | replace('/', '%2F') }}"
                                     hx-trigger="change"
                                     hx-disabled-elt="this"
                                     hx-target="#user-list"
@@ -81,7 +81,7 @@
                                    value="{{ u.extra_data or '' }}"
                                    name="extra_data"
                                    placeholder="Extra data"
-                                   hx-patch="{{ base_url }}/settings/users/hx-update/{{ u.username }}"
+                                   hx-patch="{{ base_url }}/settings/users/hx-update/{{ u.username | urlencode | replace('/', '%2F') }}"
                                    hx-trigger="change delay:500ms"
                                    hx-disabled-elt="this"
                                    hx-target="#user-list"
@@ -107,7 +107,7 @@
                                             Cancel
                                         </button>
                                         <button class="btn bg-primary"
-                                                hx-delete="{{ base_url }}/settings/users/hx-delete/{{ u.username }}"
+                                                hx-delete="{{ base_url }}/settings/users/hx-delete/{{ u.username | urlencode | replace('/', '%2F') }}"
                                                 hx-disabled-elt="this"
                                                 hx-target="#user-list"
                                                 hx-swap="outerHTML">

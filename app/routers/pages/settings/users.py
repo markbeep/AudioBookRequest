@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException, Security
 from sqlmodel import Session, select
 
-from app.internal.auth.authentication import ABRAuth, DetailedUser
+from app.internal.auth.authentication import ABRAuth, DetailedUser, validate_username
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.models import GroupEnum, User
@@ -51,8 +51,10 @@ def create_new_user(
     session: Annotated[Session, Depends(get_session)],
     admin_user: Annotated[DetailedUser, Security(ABRAuth(GroupEnum.admin))],
 ):
-    if username.strip() == "":
-        raise ToastException("Invalid username", "error")
+    try:
+        _ = validate_username(username)
+    except ValueError as e:
+        raise ToastException(str(e), "error") from None
 
     if group not in GroupEnum.__members__:
         raise ToastException("Invalid group selected", "error")

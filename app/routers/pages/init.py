@@ -4,7 +4,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Form, HTTPException, Response
 from sqlmodel import Session, func, select
 
-from app.internal.auth.authentication import create_user, raise_for_invalid_password
+from app.internal.auth.authentication import (
+    create_user,
+    raise_for_invalid_password,
+    validate_username,
+)
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.env_settings import Settings
@@ -48,6 +52,12 @@ router = APIRouter(prefix="/init", dependencies=[Depends(require_no_users)])
 def read_init(session: Annotated[Session, Depends(get_session)]):
     init_username = Settings().app.init_root_username.strip()
     init_password = Settings().app.init_root_password.strip()
+    if init_username:
+        try:
+            _ = validate_username(init_username)
+        except ValueError as e:
+            logger.error(f"Invalid initial root username: {e}")
+            init_username = ""
 
     try:
         login_type = Settings().app.get_force_login_type()
@@ -106,6 +116,10 @@ def create_init(
     username = username.strip()
     if username == "":
         raise ToastException("Username cannot be empty", type="error")
+    try:
+        _ = validate_username(username)
+    except ValueError as e:
+        raise ToastException(str(e), type="error") from None
     if login_type == LoginTypeEnum.api_key:
         raise ToastException("Invalid login type", type="error")
     try:

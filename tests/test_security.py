@@ -905,3 +905,84 @@ def test_default_min_password_length(admin_client: TestClient, db: Session) -> N
         "/api/users/", json={"username": "longpw", "password": "12345678"}
     )
     assert response.status_code == 201
+
+
+def test_usernames_are_restricted(
+    admin_client: TestClient, db: Session, oidc_service: MockServer
+) -> None:
+    for name in [
+        "a/b",
+        " lead",
+        "trail ",
+        "a\\b",
+        "a#b",
+        "a?b",
+        "a%b",
+        "a\nb",
+        "",
+        ".",
+        "..",
+    ]:
+        response = admin_client.post(
+            "/api/users/", json={"username": name, "password": "password"}
+        )
+        assert response.status_code in (400, 422), (name, response.text)
+    for name in ["john smith", "user@example.com"]:
+        response = admin_client.post(
+            "/api/users/", json={"username": name, "password": "password"}
+        )
+        assert response.status_code == 201, response.text
+
+    response = _add_user(admin_client, "a/b", {})
+    assert "toast(" in response.text and '"error"' in response.text
+    assert _add_user(admin_client, "jane doe", {}).status_code == 200
+    db.expire_all()
+    assert db.get(User, "jane doe") is not None
+
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
+    oidc_service.state["oidc_userinfo"] = {"sub": "s", "preferred_username": "a/b"}
+    response = _oidc_login(TestClient(app.main.app))
+    assert response.status_code == 302
+    assert response.headers["location"].startswith("/auth/oidc/invalid")
+
+    _empty_users(db)
+    response = _init_post(TestClient(app.main.app), "a/b")
+    assert '"error"' in response.text
+    db.expire_all()
+    assert db.exec(select(User)).first() is None
+
+
+def test_usernames_are_urlencoded_in_user_list(
+    admin_client: TestClient, db: Session
+) -> None:
+    db.add(create_user("a#b", "password"))
+    db.commit()
+    response = admin_client.get("/settings/users")
+    assert response.status_code == 200
+    assert "/settings/users/hx-delete/a%23b" in response.text
+    assert "/settings/users/hx-update/a%23b" in response.text
+    assert "hx-update/a#b" not in response.text
+
+
+def test_init_env_username_is_validated(
+    anon_client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _empty_users(db)
+    monkeypatch.setenv("ABR_APP__INIT_ROOT_USERNAME", "a/b")
+    monkeypatch.setenv("ABR_APP__INIT_ROOT_PASSWORD", "InitPass123!")
+    response = anon_client.get("/init", follow_redirects=False)
+    assert response.status_code == 200
+    db.expire_all()
+    assert db.exec(select(User)).first() is None
+
+
+def test_usernames_with_slash_are_encoded_in_user_list(
+    admin_client: TestClient, db: Session
+) -> None:
+    db.add(create_user("a/b", "password"))
+    db.commit()
+    response = admin_client.get("/settings/users")
+    assert response.status_code == 200
+    assert "/settings/users/hx-delete/a%2Fb" in response.text
+    assert "/settings/users/hx-update/a%2Fb" in response.text
+    assert "hx-update/a/b" not in response.text

@@ -18,6 +18,7 @@ from sqlmodel import Session, select
 from app.internal.auth.authentication import (
     create_user,
     password_fingerprint,
+    validate_username,
 )
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
@@ -173,6 +174,12 @@ async def login_oidc(
 
     user = session.exec(select(User).where(User.username == username)).first()
     if not user:
+        try:
+            _ = validate_username(username)
+        except ValueError:
+            raise InvalidOIDCConfiguration(
+                "Username claim contains unsupported characters"
+            ) from None
         user = create_user(
             username=username,
             # assign a random password to users created via OIDC
