@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, Security
 from pydantic import BaseModel, Field
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from app.internal.auth.authentication import (
     AnyAuth,
@@ -19,8 +19,12 @@ from app.util.db import get_session
 router = APIRouter(prefix="/account", tags=["Account"])
 
 
+MAX_API_KEYS_PER_USER = 25
+MAX_API_KEY_NAME_LENGTH = 100
+
+
 class CreateAPIKeyRequest(BaseModel):
-    name: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=MAX_API_KEY_NAME_LENGTH)
 
 
 class CreateAPIKeyResponse(BaseModel):
@@ -52,6 +56,16 @@ def create_new_api_key(
     user: Annotated[DetailedUser, Security(AnyAuth())],
 ):
     name = body.name.strip()
+    key_count = session.exec(
+        select(func.count())
+        .select_from(APIKey)
+        .where(APIKey.user_username == user.username)
+    ).one()
+    if key_count >= MAX_API_KEYS_PER_USER:
+        raise HTTPException(
+            status_code=400,
+            detail=f"A user can have at most {MAX_API_KEYS_PER_USER} API keys",
+        )
     same_name_key = session.exec(
         select(APIKey).where(
             APIKey.user_username == user.username,

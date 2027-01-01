@@ -8,7 +8,11 @@ from app.internal.auth.authentication import ABRAuth, DetailedUser
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.models import APIKey
-from app.routers.api.settings.account import ChangePasswordRequest, CreateAPIKeyRequest
+from app.routers.api.settings.account import (
+    MAX_API_KEY_NAME_LENGTH,
+    ChangePasswordRequest,
+    CreateAPIKeyRequest,
+)
 from app.routers.api.settings.account import change_password as api_change_password
 from app.routers.api.settings.account import (
     create_new_api_key as api_create_new_api_key,
@@ -80,6 +84,10 @@ def create_new_api_key(
 ):
     if not name.strip():
         raise ToastException("API key name cannot be empty", "error")
+    if len(name) > MAX_API_KEY_NAME_LENGTH:
+        raise ToastException(
+            f"API key name can be at most {MAX_API_KEY_NAME_LENGTH} characters", "error"
+        )
 
     resp = api_create_new_api_key(CreateAPIKeyRequest(name=name), session, user)
     private_key = resp.key

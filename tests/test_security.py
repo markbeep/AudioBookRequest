@@ -1,3 +1,4 @@
+import hashlib
 import time
 from pathlib import Path
 
@@ -5,12 +6,14 @@ import jwt
 import pytest
 import requests
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 import app.main
 from app.internal.auth import session_middleware
+from app.internal.auth.authentication import create_api_key, ph
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
+from app.internal.models import APIKey, User
 from app.util import fetch_js
 from tests.http import as_dict, json_list, json_object
 from tests.mock_services import MockServer
@@ -217,3 +220,59 @@ def test_disabled_api_key_is_rejected(
 
     assert trusted_client.patch(toggle).status_code == 204
     assert _bearer_status(anon_client, key) == 200
+
+
+def test_new_api_key_is_stored_as_digest(
+    trusted_client: TestClient, anon_client: TestClient, db: Session
+) -> None:
+    key = _create_api_key(trusted_client)
+    stored = db.exec(select(APIKey)).one()
+    assert stored.key_hash == "sha256:" + hashlib.sha256(key.encode()).hexdigest()
+    assert _bearer_status(anon_client, key) == 200
+
+
+def test_legacy_api_key_is_upgraded(anon_client: TestClient, db: Session) -> None:
+    key = "legacy-key"
+    db.add(APIKey(user_username="trusted", name="old", key_hash=ph.hash(key)))
+    db.commit()
+    assert _bearer_status(anon_client, key) == 200
+    db.expire_all()
+    stored = db.exec(select(APIKey)).one()
+    assert stored.key_hash == "sha256:" + hashlib.sha256(key.encode()).hexdigest()
+    assert _bearer_status(anon_client, key) == 200
+
+
+def test_invalid_bearer_cost_is_constant(anon_client: TestClient, db: Session) -> None:
+    root = db.get(User, "root")
+    assert root
+    for i in range(30):
+        db.add(create_api_key(root, f"k{i}")[0])
+    db.commit()
+    _ = _bearer_status(anon_client, "nope")
+    start = time.perf_counter()
+    assert _bearer_status(anon_client, "nope") == 401
+    assert time.perf_counter() - start < 0.1
+
+
+def test_api_keys_are_capped(trusted_client: TestClient) -> None:
+    for i in range(25):
+        _ = _create_api_key(trusted_client, f"k{i}")
+    response = trusted_client.post(
+        "/api/settings/account/api-keys", json={"name": "k25"}
+    )
+    assert response.status_code == 400
+    response = trusted_client.post("/settings/account/hx-api-key", data={"name": "k26"})
+    assert "k26" not in response.text
+    assert len(json_list(trusted_client.get("/api/settings/account/api-keys"))) == 25
+
+
+def test_api_key_name_is_capped(trusted_client: TestClient) -> None:
+    response = trusted_client.post(
+        "/api/settings/account/api-keys", json={"name": "x" * 101}
+    )
+    assert response.status_code == 422
+    response = trusted_client.post(
+        "/settings/account/hx-api-key", data={"name": "x" * 101}
+    )
+    assert response.status_code == 200
+    assert json_list(trusted_client.get("/api/settings/account/api-keys")) == []

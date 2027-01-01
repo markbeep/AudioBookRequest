@@ -1,3 +1,4 @@
+import hashlib
 import secrets
 import time
 from datetime import datetime
@@ -16,7 +17,8 @@ from fastapi.security import (
     OpenIdConnect,
 )
 from fastapi.security.base import SecurityBase
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
+from starlette.concurrency import run_in_threadpool
 
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
@@ -106,12 +108,17 @@ def generate_api_key() -> str:
     return secrets.token_urlsafe(32)
 
 
+def hash_api_key(key: str) -> str:
+    # keys are 256-bit random, so a fast digest is enough and allows a lookup
+    return "sha256:" + hashlib.sha256(key.encode()).hexdigest()
+
+
 def create_api_key(
     user: User,
     name: str,
 ) -> tuple[APIKey, str]:
     private_key = generate_api_key()
-    key_hash = ph.hash(private_key)
+    key_hash = hash_api_key(private_key)
     api_key = APIKey(
         user_username=user.username,
         name=name,
@@ -145,7 +152,7 @@ class APIKeyAuth(SecurityBase):
                     status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing API key"
                 )
             return None
-        user = self._authenticate_api_key(session, api_key.credentials)
+        user = await self._authenticate_api_key(session, api_key.credentials)
         if user is None:
             if self.auto_error:
                 raise HTTPException(
@@ -163,28 +170,46 @@ class APIKeyAuth(SecurityBase):
         )
         return user
 
-    def _authenticate_api_key(self, session: Session, key: str) -> User | None:
-        api_keys = session.exec(select(APIKey).where(APIKey.enabled)).all()
+    async def _authenticate_api_key(self, session: Session, key: str) -> User | None:
+        key_hash = hash_api_key(key)
+        api_key = session.exec(
+            select(APIKey).where(APIKey.enabled, APIKey.key_hash == key_hash)
+        ).first()
+        if not api_key:
+            api_key = await self._find_legacy_api_key(session, key)
+            if not api_key:
+                return None
+            api_key.key_hash = key_hash
 
-        for api_key in api_keys:
+        user = session.get(User, api_key.user_username)
+        if not user:
+            logger.error(
+                f"API key {api_key.id} references non-existent user {api_key.user_username}"
+            )
+            return None
+
+        api_key.last_used = datetime.now()
+        session.add(api_key)
+        session.commit()
+
+        return user
+
+    async def _find_legacy_api_key(self, session: Session, key: str) -> APIKey | None:
+        legacy_keys = session.exec(
+            select(APIKey).where(
+                APIKey.enabled, col(APIKey.key_hash).startswith("$argon2")
+            )
+        ).all()
+
+        def verify(api_key: APIKey) -> bool:
             try:
-                ph.verify(api_key.key_hash, key)
+                return ph.verify(api_key.key_hash, key)
             except VerifyMismatchError:
-                continue
+                return False
 
-            user = session.get(User, api_key.user_username)
-            if not user:
-                logger.error(
-                    f"API key {api_key.id} references non-existent user {api_key.user_username}"
-                )
-                continue
-
-            api_key.last_used = datetime.now()
-            session.add(api_key)
-            session.commit()
-
-            return user
-
+        for api_key in legacy_keys:
+            if await run_in_threadpool(verify, api_key):
+                return api_key
         return None
 
 
@@ -279,7 +304,9 @@ class ABRAuth(SecurityBase):
             logger.debug("No credentials provided")
             raise invalid_exception
 
-        user = authenticate_user(session, credentials.username, credentials.password)
+        user = await run_in_threadpool(
+            authenticate_user, session, credentials.username, credentials.password
+        )
         if not user:
             logger.debug(
                 "Invalid username or password", username=censor(credentials.username)
