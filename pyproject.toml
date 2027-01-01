@@ -32,7 +32,7 @@ dependencies = [
     "torf>=4.3.1",
     "torrent-parser>=0.4.1",
     "typer>=0.29.2",
-    "urllib3>=2.8.0",
+    "urllib3>=2.8.1",
 ]
 
 # setuptools by default expects a "src" folder structure
