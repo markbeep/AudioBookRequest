@@ -91,6 +91,9 @@ async def update_security_settings(
     client_session: Annotated[ClientSession, Depends(get_connection)],
     _: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.admin))],
 ):
+    if body.login_type == LoginTypeEnum.api_key:
+        raise HTTPException(status_code=400, detail="Invalid login type")
+
     if (
         body.login_type in [LoginTypeEnum.basic, LoginTypeEnum.forms]
         and body.min_password_length is not None

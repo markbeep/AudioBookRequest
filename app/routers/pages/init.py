@@ -1,3 +1,4 @@
+import threading
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Response
@@ -20,6 +21,24 @@ def require_no_users(session: Annotated[Session, Depends(get_session)]):
     # Checked against the DB on every request: these routes create a root admin unauthenticated
     if session.exec(select(func.count()).select_from(User)).one() > 0:
         raise HTTPException(status_code=403, detail="Already initialized")
+
+
+_init_lock = threading.Lock()
+
+
+def _create_root(
+    session: Session, username: str, password: str, login_type: LoginTypeEnum
+):
+    with _init_lock:
+        # the lock serialises setup in this process; the re-count after flush rejects a user committed meanwhile
+        require_no_users(session)
+        session.add(create_user(username, password, GroupEnum.admin, root=True))
+        session.flush()
+        if session.exec(select(func.count()).select_from(User)).one() > 1:
+            session.rollback()
+            raise HTTPException(status_code=403, detail="Already initialized")
+        auth_config.set_login_type(session, login_type)
+        session.commit()
 
 
 router = APIRouter(prefix="/init", dependencies=[Depends(require_no_users)])
@@ -55,10 +74,7 @@ def read_init(session: Annotated[Session, Depends(get_session)]):
             )
             login_type = LoginTypeEnum.forms
 
-        user = create_user(init_username, init_password, GroupEnum.admin, root=True)
-        session.add(user)
-        auth_config.set_login_type(session, login_type)
-        session.commit()
+        _create_root(session, init_username, init_password, login_type)
         if login_type == LoginTypeEnum.oidc:
             return BaseUrlRedirectResponse("/login?backup=1")
         else:
@@ -82,17 +98,21 @@ def create_init(
     confirm_password: Annotated[str, Form()],
     session: Annotated[Session, Depends(get_session)],
 ):
-    if username.strip() == "":
+    username = username.strip()
+    if username == "":
         raise ToastException("Username cannot be empty", type="error")
+    if login_type == LoginTypeEnum.api_key:
+        raise ToastException("Invalid login type", type="error")
+    try:
+        login_type = Settings().app.get_force_login_type() or login_type
+    except ValueError as e:
+        logger.error(f"Invalid force login type: {e}")
 
     try:
         raise_for_invalid_password(session, password, confirm_password)
     except HTTPException as e:
         raise ToastException(e.detail, type="error") from e
 
-    user = create_user(username, password, GroupEnum.admin, root=True)
-    session.add(user)
-    auth_config.set_login_type(session, login_type)
-    session.commit()
+    _create_root(session, username, password, login_type)
 
     return Response(status_code=201, headers={"HX-Redirect": "/"})

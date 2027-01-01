@@ -1,6 +1,8 @@
 import hashlib
+import threading
 import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -8,7 +10,7 @@ import jwt
 import pytest
 import requests
 from fastapi.testclient import TestClient
-from sqlmodel import Session, select
+from sqlmodel import Session, delete, select
 
 import app.main
 from app.internal.auth import session_middleware
@@ -16,7 +18,7 @@ from app.internal.auth.authentication import create_api_key, ph
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.auth.oidc_config import oidc_config
-from app.internal.models import APIKey, ManualBookRequest, User
+from app.internal.models import APIKey, AudiobookRequest, ManualBookRequest, User
 from app.util import fetch_js
 from app.util.log import snapshot_logs
 from tests.http import as_dict, json_list, json_object
@@ -600,3 +602,66 @@ def test_logs_strip_control_characters(anon_client: TestClient) -> None:
     assert entries
     assert all("/?[2J" in e["message"] and e["level"] != "error" for e in entries)
     assert not any("\x1b" in e["message"] for e in entries)
+
+
+def _init_post(client: TestClient, username: str, login_type: str = "basic"):
+    return client.post(
+        "/init/hx-init",
+        data={
+            "login_type": login_type,
+            "username": username,
+            "password": "InitPass123!",
+            "confirm_password": "InitPass123!",
+        },
+        follow_redirects=False,
+    )
+
+
+def _empty_users(db: Session) -> None:
+    db.exec(delete(ManualBookRequest))
+    db.exec(delete(AudiobookRequest))
+    db.exec(delete(User))
+    db.commit()
+    app.main.user_exists = False
+
+
+def test_init_is_atomic(db: Session) -> None:
+    _empty_users(db)
+    barrier = threading.Barrier(8)
+
+    def post(i: int) -> int:
+        client = TestClient(app.main.app, raise_server_exceptions=False)
+        barrier.wait()
+        return _init_post(client, f"root{i}").status_code
+
+    with ThreadPoolExecutor(8) as pool:
+        codes = list(pool.map(post, range(8)))
+    assert codes.count(201) == 1, codes
+    db.expire_all()
+    assert len(db.exec(select(User)).all()) == 1
+
+
+def test_init_enforces_login_type(
+    anon_client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _empty_users(db)
+    response = _init_post(anon_client, "keyroot", "api_key")
+    assert "HX-Redirect" not in response.headers
+    assert db.exec(select(User)).first() is None
+
+    monkeypatch.setenv("ABR_APP__FORCE_LOGIN_TYPE", "forms")
+    response = _init_post(anon_client, " newroot ", "none")
+    assert response.status_code == 201, response.text
+    db.expire_all()
+    assert db.get(User, "newroot") is not None
+    assert auth_config.get_login_type(db) == LoginTypeEnum.forms
+
+
+def test_security_settings_reject_api_key_login(
+    admin_client: TestClient, db: Session
+) -> None:
+    response = admin_client.patch(
+        "/api/settings/security", json={"login_type": "api_key"}
+    )
+    assert response.status_code == 400
+    assert auth_config.get_login_type(db) == LoginTypeEnum.basic
