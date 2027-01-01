@@ -20,6 +20,7 @@ import requests
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from itsdangerous import TimestampSigner
+from sqlalchemy import make_url
 from sqlmodel import Session, delete, select
 from structlog.testing import capture_logs
 
@@ -1492,3 +1493,20 @@ def test_default_postgres_password_warns() -> None:
 
     assert warnings_for("password")
     assert not warnings_for("s3cret")
+
+
+def test_postgres_url_keeps_password_intact() -> None:
+    encoded = db_module.postgres_url(
+        DBSettings(postgres_user="u%2Fx", postgres_password="p%40ss")
+    )
+    assert encoded.username == "u/x" and encoded.password == "p@ss"
+    url = db_module.postgres_url(
+        DBSettings(postgres_host="db.internal", postgres_password="p@evil.example:5432/x?")
+    )
+    assert url.host == "db.internal"
+    assert url.port == 5432
+    assert url.password == "p@evil.example:5432/x?"
+    parsed = make_url(url.render_as_string(hide_password=False))
+    assert parsed.host == "db.internal"
+    assert parsed.password == "p@evil.example:5432/x?"
+    assert parsed.query == {"sslmode": "prefer"}

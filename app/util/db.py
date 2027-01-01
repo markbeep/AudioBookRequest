@@ -1,7 +1,8 @@
 import pathlib
 import sqlite3
+from urllib.parse import unquote
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import URL, create_engine, event
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import NullPool
 from sqlmodel import Session
@@ -17,6 +18,19 @@ def warn_default_postgres_password(db: DBSettings) -> None:
         )
 
 
+def postgres_url(db: DBSettings) -> URL:
+    return URL.create(
+        "postgresql+psycopg2",
+        # these used to go into a URL string, so existing configs percent-encode them
+        username=unquote(db.postgres_user),
+        password=unquote(db.postgres_password),
+        host=db.postgres_host,
+        port=db.postgres_port,
+        database=db.postgres_db,
+        query={"sslmode": db.postgres_ssl_mode},
+    )
+
+
 # Async endpoints use the sync session on the event loop. With a bounded pool,
 # a checkout there blocks the whole loop while every connection is held by
 # requests that need the loop to finish, so the server wedges (#251). NullPool
@@ -24,10 +38,7 @@ def warn_default_postgres_password(db: DBSettings) -> None:
 db = Settings().db
 warn_default_postgres_password(db)
 if db.use_postgres:
-    engine = create_engine(
-        f"postgresql+psycopg2://{db.postgres_user}:{db.postgres_password}@{db.postgres_host}:{db.postgres_port}/{db.postgres_db}?sslmode={db.postgres_ssl_mode}",
-        poolclass=NullPool,
-    )
+    engine = create_engine(postgres_url(db), poolclass=NullPool)
 else:
     sqlite_path = Settings().get_sqlite_path()
     engine = create_engine(f"sqlite+pysqlite:///{sqlite_path}", poolclass=NullPool)
