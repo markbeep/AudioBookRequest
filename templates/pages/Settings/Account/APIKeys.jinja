@@ -57,7 +57,7 @@
                     <code class="bg-base-200 p-2 rounded flex-1">{{ new_api_key }}</code>
                     <div class="relative">
                         <button id="copy-button"
-                                onclick="copyAPIKey('{{ new_api_key }}')"
+                                onclick="copyAPIKey({{ new_api_key|toJSstring }})"
                                 class="btn text-xs transition-all duration-500 min-w-20">
                             Copy
                         </button>

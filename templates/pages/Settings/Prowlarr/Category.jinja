@@ -5,7 +5,7 @@
 
 <form id="category-select"
       class="flex flex-col gap-2"
-      x-data="{ selected: [{{ selected_categories|join(",") }}].sort(), categories: {{ indexer_categories }} }"
+      x-data="{ selected: [{{ selected_categories|join(",") }}].sort(), categories: {{ indexer_categories|toJSstring }} }"
       hx-put="{{ base_url }}/settings/prowlarr/hx-category"
       hx-disabled-elt="#category-submit-button"
       hx-target="this"

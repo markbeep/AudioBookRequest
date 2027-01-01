@@ -54,7 +54,7 @@
                             </button>
                             <button title="Edit"
                                     class="btn btn-square"
-                                    x-on:click="edit === '{{ n.id }}' ?edit=null: edit='{{ n.id }}'">
+                                    x-on:click="edit === {{ n.id|string|toJSstring }} ?edit=null: edit={{ n.id|string|toJSstring }}">
                                 <icons.Pencil />
                             </button>
                             <button title="{{ 'Enabled' if n.enabled else 'Disabled' }}"
@@ -84,7 +84,7 @@
         </table>
     </div>
     {% for n in notifications %}
-        <template x-if="edit === '{{ n.id }}'">
+        <template x-if="edit === {{ n.id|string|toJSstring }}">
             <form x-data="{ name: {{ n.name|toJSstring }}, event: {{ n.event.value|toJSstring }}, body_type: {{ n.body_type.value|toJSstring }}, url: {{ n.url|toJSstring }}, headers: {{ n.serialized_headers|toJSstring }}, body: {{ n.body|toJSstring }} }"
                   class="flex flex-col gap-2"
                   hx-put="{{ base_url }}/settings/notifications/hx-update/{{ n.id }}"

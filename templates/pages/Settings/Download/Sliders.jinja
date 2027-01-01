@@ -52,8 +52,8 @@
                     "flac-range",
                     "flac-from",
                     "flac-to",
-                    "{{flac_range.from_kbits}}",
-                    "{{flac_range.to_kbits}}",
+                    {{ flac_range.from_kbits|string|tojson }},
+                    {{ flac_range.to_kbits|string|tojson }},
                 );
             </script>
         </div>
@@ -80,8 +80,8 @@
                     "m4b-range",
                     "m4b-from",
                     "m4b-to",
-                    "{{m4b_range.from_kbits}}",
-                    "{{m4b_range.to_kbits}}",
+                    {{ m4b_range.from_kbits|string|tojson }},
+                    {{ m4b_range.to_kbits|string|tojson }},
                 );
             </script>
         </div>
@@ -108,8 +108,8 @@
                     "mp3-range",
                     "mp3-from",
                     "mp3-to",
-                    "{{mp3_range.from_kbits}}",
-                    "{{mp3_range.to_kbits}}",
+                    {{ mp3_range.from_kbits|string|tojson }},
+                    {{ mp3_range.to_kbits|string|tojson }},
                 );
             </script>
         </div>
@@ -137,8 +137,8 @@
                     "unknown_audio-range",
                     "unknown_audio-from",
                     "unknown_audio-to",
-                    "{{unknown_audio_range.from_kbits}}",
-                    "{{unknown_audio_range.to_kbits}}",
+                    {{ unknown_audio_range.from_kbits|string|tojson }},
+                    {{ unknown_audio_range.to_kbits|string|tojson }},
                 );
             </script>
         </div>
@@ -165,8 +165,8 @@
                     "unknown-range",
                     "unknown-from",
                     "unknown-to",
-                    "{{unknown_range.from_kbits}}",
-                    "{{unknown_range.to_kbits}}",
+                    {{ unknown_range.from_kbits|string|tojson }},
+                    {{ unknown_range.to_kbits|string|tojson }},
                 );
             </script>
         </div>

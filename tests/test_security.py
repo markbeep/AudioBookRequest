@@ -1,7 +1,9 @@
 import base64
 import hashlib
+import html
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -1547,3 +1549,15 @@ def test_settings_pages_do_not_render_stored_secrets(
     )
     assert response.status_code == 200, response.text
     assert db.exec(select(Config).where(Config.value == "STORED-MAM-ID")).first()
+
+
+def test_prowlarr_categories_are_json(
+    admin_client: TestClient, prowlarr: MockServer
+) -> None:
+    _ = prowlarr
+    response = admin_client.get("/settings/prowlarr")
+    assert response.status_code == 200, response.text
+    match = re.search(r'x-data="\{ selected: [^"]*?categories: ([^"]*) \}"', response.text)
+    assert match
+    categories = as_dict(cast(object, json.loads(html.unescape(match.group(1)))))
+    assert categories["3030"] == "Audio/Audiobook"
