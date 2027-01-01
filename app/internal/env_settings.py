@@ -31,6 +31,8 @@ class ApplicationSettings(BaseModel):
     """Trusted proxy IPs for forwarded headers. Used by Uvicorn's --forwarded-allow-ips."""
     allowed_hosts: str = "*"
     """Comma-separated hostnames the app may be reached under. `*` disables the check."""
+    max_body_bytes: int = 1024 * 1024
+    """Largest accepted request body in bytes."""
 
     default_region: str = "us"
     """Default region used in the search"""

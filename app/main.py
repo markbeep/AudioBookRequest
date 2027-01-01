@@ -21,6 +21,7 @@ from app.internal.env_settings import Settings
 from app.internal.models import User
 from app.internal.prowlarr.util import ProwlarrMisconfigured
 from app.routers import api, pages
+from app.util.body_limit import BodySizeLimitMiddleware
 from app.util.db import get_session
 from app.util.fetch_js import fetch_scripts
 from app.util.log import logger
@@ -223,6 +224,10 @@ async def throw_toast_exception(
         return await raise_toast(request, ToastException(error_message, type="error"))
     return response
 
+
+app.add_middleware(
+    BodySizeLimitMiddleware, max_body_bytes=Settings().app.max_body_bytes
+)
 
 _allowed_hosts = [h.strip() for h in Settings().app.allowed_hosts.split(",")]
 if _allowed_hosts != ["*"]:

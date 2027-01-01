@@ -1,5 +1,6 @@
 import hashlib
 import time
+from collections.abc import Iterator
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -15,7 +16,7 @@ from app.internal.auth.authentication import create_api_key, ph
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.auth.oidc_config import oidc_config
-from app.internal.models import APIKey, User
+from app.internal.models import APIKey, ManualBookRequest, User
 from app.util import fetch_js
 from tests.http import as_dict, json_list, json_object
 from tests.mock_services import MockServer
@@ -508,3 +509,38 @@ def test_cross_site_requests_are_blocked(
     assert "Cross-site request blocked" in response.text
     assert db.get(User, "ok3")
     assert db.get(User, "evil4") is None and db.get(User, "evil5") is None
+
+
+def _chunked(body: bytes, size: int = 64 * 1024) -> Iterator[bytes]:
+    for i in range(0, len(body), size):
+        yield body[i : i + size]
+
+
+def test_request_body_is_capped(
+    anon_client: TestClient, admin_client: TestClient, db: Session
+) -> None:
+    big = b"[" + b"[]," * 700_000 + b"[]]"
+    response = anon_client.post(
+        "/api/requests/manual",
+        content=big,
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+
+    manual = b'{"title": "Small", "author": "A"}'
+    response = admin_client.post(
+        "/api/requests/manual",
+        content=_chunked(manual),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 201, response.text
+
+    title = b"x" * 2_000_000
+    response = admin_client.post(
+        "/api/requests/manual",
+        content=_chunked(b'{"title": "' + title + b'", "author": "A"}'),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+    titles = [r.title for r in db.exec(select(ManualBookRequest)).all()]
+    assert sorted(titles) == ["Manual Book", "Small"]
