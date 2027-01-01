@@ -1,4 +1,5 @@
 import logging
+import re
 import threading
 from collections import deque
 from typing import TypedDict
@@ -24,6 +25,19 @@ def snapshot_logs() -> list[LogEntry]:
         return list(logs)
 
 
+_control_chars = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def _strip_control_chars(
+    logger: logging.Logger, method_name: str, event_dict: EventDict
+) -> EventDict:
+    _ = logger, method_name
+    for key, value in event_dict.items():  # pyright: ignore[reportAny]
+        if isinstance(value, str):
+            event_dict[key] = _control_chars.sub("?", value)
+    return event_dict
+
+
 def _capture_log_event(
     logger: logging.Logger, method_name: str, event_dict: EventDict
 ) -> EventDict:
@@ -40,6 +54,7 @@ structlog.configure(
         structlog.processors.StackInfoRenderer(),
         structlog.dev.set_exc_info,
         structlog.processors.TimeStamper(fmt="%Y-%m-%d %H:%M:%S", utc=False),
+        _strip_control_chars,
         _capture_log_event,
         structlog.dev.ConsoleRenderer(),
     ],

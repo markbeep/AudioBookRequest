@@ -18,6 +18,7 @@ from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.auth.oidc_config import oidc_config
 from app.internal.models import APIKey, ManualBookRequest, User
 from app.util import fetch_js
+from app.util.log import snapshot_logs
 from tests.http import as_dict, json_list, json_object
 from tests.mock_services import MockServer
 
@@ -590,3 +591,12 @@ def test_large_htmx_error_becomes_toast(admin_client: TestClient) -> None:
     )
     assert response.status_code == 200, response.text
     assert response.headers["HX-Retarget"] == "#toast-block"
+
+
+def test_logs_strip_control_characters(anon_client: TestClient) -> None:
+    response = anon_client.get("/%1b[2J", headers={"HX-Request": "true"})
+    assert response.status_code == 200
+    entries = [e for e in snapshot_logs() if "[2J" in e["message"]]
+    assert entries
+    assert all("/?[2J" in e["message"] and e["level"] != "error" for e in entries)
+    assert not any("\x1b" in e["message"] for e in entries)

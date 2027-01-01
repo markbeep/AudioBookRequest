@@ -205,7 +205,9 @@ async def throw_toast_exception(
 
         body = "".join([to_string(x) async for x in response.body_iterator])
 
-        logger.error(
+        # 4xx are client errors anyone can trigger, keep them out of the error log
+        log = logger.error if response.status_code >= 500 else logger.debug
+        log(
             "Error response",
             status_code=response.status_code,
             path=request.url.path,
