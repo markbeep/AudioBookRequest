@@ -27,7 +27,7 @@ class DynamicSessionMiddleware:
         self.session_middleware = SessionMiddleware(
             app,
             secret_key,
-            same_site="strict",
+            same_site="lax",
             max_age=max_age or Second(60 * 60 * 24 * 14),
         )
         linker.add_middleware(self)
@@ -39,7 +39,7 @@ class DynamicSessionMiddleware:
         self.session_middleware = SessionMiddleware(
             self.app,
             secret_key,
-            same_site="strict",
+            same_site="lax",
             max_age=self.expiry,
         )
 
@@ -47,7 +47,7 @@ class DynamicSessionMiddleware:
         self.session_middleware = SessionMiddleware(
             self.app,
             self.secret_key,
-            same_site="strict",
+            same_site="lax",
             max_age=max_age,
         )
 
