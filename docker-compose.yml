@@ -23,12 +23,13 @@ services:
     volumes:
       - ./config:/config
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       init:
         condition: service_completed_successfully
 
   psql:
+    profiles: [local]
     image: postgres:17
     environment:
       POSTGRES_USER: abr
@@ -37,7 +38,7 @@ services:
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     depends_on:
       init:
         condition: service_completed_successfully
@@ -52,7 +53,7 @@ services:
     volumes:
       - ./data/prowlarr:/config
     ports:
-      - "9696:9696"
+      - "127.0.0.1:9696:9696"
     depends_on:
       init:
         condition: service_completed_successfully
@@ -69,7 +70,7 @@ services:
       - ./data/audiobooks:/audiobooks
       - ./data/downloads:/downloads
     ports:
-      - "8789:8789"
+      - "127.0.0.1:8789:8789"
     depends_on:
       init:
         condition: service_completed_successfully
@@ -87,9 +88,9 @@ services:
       - ./data/qbittorrent:/config
       - ./data/downloads:/downloads
     ports:
-      - "8081:8081"
-      - "6881:6881"
-      - "6881:6881/udp"
+      - "127.0.0.1:8081:8081"
+      - "127.0.0.1:6881:6881"
+      - "127.0.0.1:6881:6881/udp"
     depends_on:
       init:
         condition: service_completed_successfully

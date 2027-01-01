@@ -6,13 +6,23 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import NullPool
 from sqlmodel import Session
 
-from app.internal.env_settings import Settings
+from app.internal.env_settings import DBSettings, Settings
+from app.util.log import logger
+
+
+def warn_default_postgres_password(db: DBSettings) -> None:
+    if db.use_postgres and db.postgres_password == "password":
+        logger.warning(
+            "Postgres is using the default password 'password'. Set ABR_DB__POSTGRES_PASSWORD unless the database is on a private network."
+        )
+
 
 # Async endpoints use the sync session on the event loop. With a bounded pool,
 # a checkout there blocks the whole loop while every connection is held by
 # requests that need the loop to finish, so the server wedges (#251). NullPool
 # opens a connection per checkout, so a checkout never waits.
 db = Settings().db
+warn_default_postgres_password(db)
 if db.use_postgres:
     engine = create_engine(
         f"postgresql+psycopg2://{db.postgres_user}:{db.postgres_password}@{db.postgres_host}:{db.postgres_port}/{db.postgres_db}?sslmode={db.postgres_ssl_mode}",

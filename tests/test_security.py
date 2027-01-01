@@ -21,6 +21,7 @@ from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from itsdangerous import TimestampSigner
 from sqlmodel import Session, delete, select
+from structlog.testing import capture_logs
 
 import app.main
 from app.internal.auth import authentication, session_middleware
@@ -28,6 +29,7 @@ from app.internal.auth.authentication import create_api_key, create_user, ph
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.auth.oidc_config import oidc_config
+from app.internal.env_settings import DBSettings
 from app.internal.models import (
     APIKey,
     Audiobook,
@@ -43,6 +45,7 @@ from app.internal.models import (
 from app.internal.prowlarr.util import prowlarr_config
 from app.internal.ranking.quality import quality_config
 from app.internal.recommendations import user_recommendations
+from app.util import db as db_module
 from app.util import fetch_js
 from app.util.cache import SimpleCache
 from app.util.db import engine
@@ -1475,3 +1478,17 @@ def test_sqlite_database_is_private(tmp_path: Path) -> None:
     (existing / "db.sqlite").chmod(0o644)
     _import_db(existing)
     assert (existing / "db.sqlite").stat().st_mode & 0o777 == 0o644
+
+
+def test_default_postgres_password_warns() -> None:
+    def warnings_for(password: str) -> list[str]:
+        with capture_logs() as logs:
+            db_module.warn_default_postgres_password(
+                DBSettings(use_postgres=True, postgres_password=password)
+            )
+        return [
+            str(cast(object, e["event"])) for e in logs if e["log_level"] == "warning"
+        ]
+
+    assert warnings_for("password")
+    assert not warnings_for("s3cret")
