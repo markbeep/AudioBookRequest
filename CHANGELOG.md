@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.0.5](https://github.com/markbeep/AudioBookRequest/compare/v2.0.4...v2.0.5) (2027-01-01)
+
+
+### Documentation
+
+* add security policy ([a57878e](https://github.com/markbeep/AudioBookRequest/commit/a57878eb1a3a41f5635808efbc53ee23a661fc0d))
+
+
+### Continuous Integration
+
+* update actions to Node 24 versions ([c832e98](https://github.com/markbeep/AudioBookRequest/commit/c832e98a3e7838f6a8f69a272225df79241d38f3))
+
 ## [2.0.4](https://github.com/markbeep/AudioBookRequest/compare/v2.0.3...v2.0.4) (2027-01-01)
 
 
