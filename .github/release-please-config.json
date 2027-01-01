@@ -3,6 +3,13 @@
         ".": {
             "changelog-path": "CHANGELOG.md",
             "release-type": "python",
+            "extra-files": [
+                {
+                    "type": "toml",
+                    "path": "uv.lock",
+                    "jsonpath": "$.package[?(@.name.value=='audiobookrequest')].version"
+                }
+            ],
             "bump-minor-pre-major": false,
             "bump-patch-for-minor-pre-major": false,
             "changelog-sections": [
