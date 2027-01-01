@@ -580,3 +580,13 @@ def test_session_cookie_secure_over_https(db: Session) -> None:
         cookie = response.headers["set-cookie"].lower()
         assert cookie.startswith("session=")
         assert ("; secure" in cookie) == secure
+
+
+def test_large_htmx_error_becomes_toast(admin_client: TestClient) -> None:
+    response = admin_client.post(
+        "/api/requests/manual",
+        json={"title": ["x" * 1000]},
+        headers={"HX-Request": "true", "Accept-Encoding": "gzip"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.headers["HX-Retarget"] == "#toast-block"

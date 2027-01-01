@@ -46,7 +46,6 @@ app = FastAPI(
     description="API for AudiobookRequest",
     middleware=[
         Middleware(DynamicSessionMiddleware),
-        Middleware(GZipMiddleware),
     ],
     redirect_slashes=False,
 )
@@ -244,6 +243,8 @@ async def add_security_headers(
     return response
 
 
+# outside throw_toast_exception, which reads the response body as text
+app.add_middleware(GZipMiddleware)
 app.add_middleware(
     BodySizeLimitMiddleware, max_body_bytes=Settings().app.max_body_bytes
 )
