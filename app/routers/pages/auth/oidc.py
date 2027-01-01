@@ -45,6 +45,9 @@ async def login_oidc(
     code: str,
     state: str | None = None,
 ):
+    if auth_config.get_login_type(session) != LoginTypeEnum.oidc:
+        return Response(status_code=status.HTTP_404_NOT_FOUND)
+
     token_endpoint = oidc_config.get(session, "oidc_token_endpoint")
     userinfo_endpoint = oidc_config.get(session, "oidc_userinfo_endpoint")
     client_id = oidc_config.get(session, "oidc_client_id")

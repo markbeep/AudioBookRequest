@@ -106,6 +106,7 @@ def test_oidc_callback_rejects_unsafe_redirect(
     anon_client: TestClient, db: Session, oidc_service: MockServer
 ) -> None:
     _ = oidc_service
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
     state = jwt.encode(
         {"redirect_uri": "javascript:alert(1)"},
         auth_config.get_auth_secret(db),
@@ -276,3 +277,14 @@ def test_api_key_name_is_capped(trusted_client: TestClient) -> None:
     )
     assert response.status_code == 200
     assert json_list(trusted_client.get("/api/settings/account/api-keys")) == []
+
+
+def test_oidc_callback_disabled_unless_oidc_login(
+    anon_client: TestClient, db: Session, oidc_service: MockServer
+) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.forms)
+    response = anon_client.get("/auth/oidc", params={"code": "abc"})
+    assert response.status_code == 404
+    assert not oidc_service.requests_to("/oidc/token")
+    assert "session" not in anon_client.cookies
+    assert db.get(User, "oidc-user") is None

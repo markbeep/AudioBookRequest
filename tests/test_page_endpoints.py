@@ -86,7 +86,10 @@ def test_logout(admin_client: TestClient) -> None:
     assert response.status_code == 204
 
 
-def test_oidc_flow(anon_client: TestClient, oidc_service: MockServer) -> None:
+def test_oidc_flow(
+    anon_client: TestClient, db: Session, oidc_service: MockServer
+) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.oidc)
     response = anon_client.get("/auth/oidc?code=abc")
     assert response.status_code == 200, response.text
     assert oidc_service.requests_to("/oidc/token")
