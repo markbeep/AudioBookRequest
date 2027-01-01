@@ -9,7 +9,11 @@ from app.internal.audible.category import (
     list_category_audible_books,
     list_combined_audible_books,
 )
-from app.internal.audible.types import audible_region_type, get_region_from_settings
+from app.internal.audible.types import (
+    audible_region_type,
+    get_region_from_settings,
+    is_valid_asin,
+)
 from app.internal.auth.authentication import AnyAuth, DetailedUser
 from app.internal.models import AudiobookWithRequests, hide_other_requests
 from app.internal.recommendations.local import (
@@ -46,7 +50,7 @@ def parse_seed_asins(seed_asins: list[str] | None) -> list[str] | None:
         asin.strip()
         for value in seed_asins
         for asin in value.split(",")
-        if asin.strip()
+        if is_valid_asin(asin.strip())
     ][:MAX_SEED_ASINS]
 
 

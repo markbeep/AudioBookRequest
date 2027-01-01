@@ -72,7 +72,7 @@
                                              src="{{ book.cover_image }}"
                                              alt="{{ book.title }}"
                                              title="Click to enlarge"
-                                             onclick="bookCoverModal{{ book.asin }}.showModal()" />
+                                             onclick="this.nextElementSibling.showModal()" />
                                         <dialog id="bookCoverModal{{ book.asin }}" class="modal book-cover-modal">
                                             <div class="modal-box">
                                                 <img src="{{ book.cover_image }}" alt="{{ book.title }}" />
@@ -203,7 +203,7 @@
                                 {% if user.is_admin() and page.__eq__("wishlist") %}
                                     <button title="{% if book.admin_note %}Edit note{% else %}Add note{% endif %}"
                                             class="btn btn-square"
-                                            onclick="noteModal{{ book.asin }}.showModal()">
+                                            onclick="this.nextElementSibling.showModal()">
                                         <icons.Pencil />
                                     </button>
                                     <dialog id="noteModal{{ book.asin }}"

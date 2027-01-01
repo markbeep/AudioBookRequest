@@ -1,4 +1,5 @@
 import time
+from urllib.parse import quote
 
 from aiohttp import ClientSession
 from pydantic import BaseModel
@@ -50,7 +51,7 @@ async def list_similar_audible_books(
         logger.debug("Using cached popular books", region=audible_region)
         return upsert_books(session, cache_result.value)
 
-    base_url = f"https://api.audible{audible_regions[audible_region]}/1.0/catalog/products/{asin}/sims"
+    base_url = f"https://api.audible{audible_regions[audible_region]}/1.0/catalog/products/{quote(asin, safe='')}/sims"
     params = {
         "num_results": min(10, max(1, num_results)),  # audible limits to max 10
         "response_groups": ["media"],

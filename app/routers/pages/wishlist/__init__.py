@@ -46,7 +46,7 @@ async def wishlist(
     )
 
 
-@router.post("/hx-auto-download/{asin}")
+@router.post("/hx-auto-download/{asin:asin}")
 async def start_auto_download(
     asin: str,
     session: Annotated[Session, Depends(get_session)],
@@ -69,7 +69,7 @@ async def start_auto_download(
     )
 
 
-@router.put("/hx-note/{asin}")
+@router.put("/hx-note/{asin:asin}")
 async def update_note(
     asin: str,
     session: Annotated[Session, Depends(get_session)],
@@ -92,7 +92,7 @@ async def update_note(
     )
 
 
-@router.delete("/hx-delete/{asin}")
+@router.delete("/hx-delete/{asin:asin}")
 async def delete_request(
     asin: str,
     session: Annotated[Session, Depends(get_session)],

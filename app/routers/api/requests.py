@@ -117,7 +117,7 @@ async def create_manual_request(
     return Response(status_code=201)
 
 
-@router.post("/{asin_or_uuid}", response_model=AudiobookWithRequests)
+@router.post("/{asin_or_uuid:asin_or_uuid}", response_model=AudiobookWithRequests)
 async def create_request(
     session: Annotated[Session, Depends(get_session)],
     client_session: Annotated[ClientSession, Depends(get_connection)],
@@ -221,7 +221,7 @@ async def list_requests(
     return hide_other_requests(results, user)
 
 
-@router.delete("/{asin_or_uuid}", status_code=204)
+@router.delete("/{asin_or_uuid:asin_or_uuid}", status_code=204)
 async def delete_request(
     asin_or_uuid: str,
     session: Annotated[Session, Depends(get_session)],
@@ -262,7 +262,7 @@ async def _mark_fulfilled(
     raise HTTPException(status_code=404, detail="Book not found")
 
 
-@router.patch("/{asin_or_uuid}/fulfilled", status_code=204)
+@router.patch("/{asin_or_uuid:asin_or_uuid}/fulfilled", status_code=204)
 async def mark_fulfilled(
     asin_or_uuid: str,
     session: Annotated[Session, Depends(get_session)],
@@ -273,7 +273,7 @@ async def mark_fulfilled(
 
 
 @router.patch(
-    "/{asin_or_uuid}/downloaded",
+    "/{asin_or_uuid:asin_or_uuid}/downloaded",
     status_code=204,
     deprecated=True,
     summary="Deprecated: use /{asin_or_uuid}/fulfilled",
@@ -289,7 +289,7 @@ async def mark_downloaded(
     return response
 
 
-@router.put("/{asin_or_uuid}/note", status_code=204)
+@router.put("/{asin_or_uuid:asin_or_uuid}/note", status_code=204)
 async def update_request_note(
     asin_or_uuid: str,
     body: AdminNote,
@@ -424,7 +424,7 @@ async def delete_manual_request(
 
 
 @router.post(
-    "/{asin_or_uuid}/refresh",
+    "/{asin_or_uuid:asin_or_uuid}/refresh",
     status_code=202,
     description="Refresh the sources from prowlarr for a book",
 )
@@ -453,7 +453,7 @@ async def refresh_source(
     return Response(status_code=202)
 
 
-@router.get("/{asin_or_uuid}/sources", response_model=QueryResult)
+@router.get("/{asin_or_uuid:asin_or_uuid}/sources", response_model=QueryResult)
 async def list_sources(
     asin_or_uuid: str,
     session: Annotated[Session, Depends(get_session)],
@@ -483,7 +483,7 @@ async def list_sources(
     return result
 
 
-@router.post("/{asin_or_uuid}/download", status_code=204)
+@router.post("/{asin_or_uuid:asin_or_uuid}/download", status_code=204)
 async def download_book(
     asin_or_uuid: str,
     background_task: BackgroundTasks,
@@ -529,7 +529,7 @@ def _request_exists(session: Session, asin_or_uuid: str) -> bool:
         )
 
 
-@router.post("/{asin_or_uuid}/auto-download", status_code=204)
+@router.post("/{asin_or_uuid:asin_or_uuid}/auto-download", status_code=204)
 async def start_auto_download_endpoint(
     asin_or_uuid: str,
     session: Annotated[Session, Depends(get_session)],

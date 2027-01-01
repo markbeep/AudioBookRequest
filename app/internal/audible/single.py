@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 from aiohttp import ClientSession
 
 from app.internal.audible.types import (
@@ -16,7 +18,7 @@ async def get_single_book(
     if audible_region is None:
         audible_region = get_region_from_settings()
 
-    base_url = f"https://api.audible{audible_regions[audible_region]}/1.0/catalog/products/{asin}"
+    base_url = f"https://api.audible{audible_regions[audible_region]}/1.0/catalog/products/{quote(asin, safe='')}"
     params = {
         "asin": asin,
         "response_groups": ["media"],

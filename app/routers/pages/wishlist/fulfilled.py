@@ -33,7 +33,7 @@ async def fulfilled(
     )
 
 
-@router.patch("/hx-add/{asin}")
+@router.patch("/hx-add/{asin:asin}")
 async def update_fulfilled(
     asin: str,
     session: Annotated[Session, Depends(get_session)],

@@ -18,7 +18,7 @@ from app.util.toast import ToastException
 router = APIRouter(prefix="/request")
 
 
-@router.post("/hx-add/{asin}")
+@router.post("/hx-add/{asin:asin}")
 async def add_request(
     asin: str,
     session: Annotated[Session, Depends(get_session)],

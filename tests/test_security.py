@@ -7,9 +7,10 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal, cast, override
+from typing import Literal, Self, cast, override
 from urllib.parse import parse_qs, urlsplit
 
+import aiohttp
 import jwt
 import pytest
 import requests
@@ -43,7 +44,7 @@ from app.util.cache import SimpleCache
 from app.util.db import engine
 from app.util.log import snapshot_logs
 from tests.conftest import _basic  # pyright: ignore[reportPrivateUsage]
-from tests.constants import ASIN
+from tests.constants import ASIN, MANUAL_ID
 from tests.http import as_dict, json_list, json_object
 from tests.mock_services import MockRequest, MockServer
 
@@ -1216,3 +1217,81 @@ def test_manual_request_page_checks_owner(
     assert "Secret Manual Title" not in response.text
     assert "Secret Manual Title" in trusted_client.get(path).text
     assert "Secret Manual Title" in admin_client.get(path).text
+
+
+class _FakeAudibleResponse:
+    def __init__(self, payload: object) -> None:
+        self.payload: object = payload
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        return None
+
+    def raise_for_status(self) -> None:
+        return None
+
+    async def json(self) -> object:
+        return self.payload
+
+
+def _audible_product(asin: str, title: str) -> dict[str, object]:
+    return {"asin": asin, "title": title, "release_date": "2020-01-01"}
+
+
+def _fake_audible(
+    monkeypatch: pytest.MonkeyPatch, payload: object | None = None
+) -> list[str]:
+    urls: list[str] = []
+
+    def fake_get(_self: aiohttp.ClientSession, url: str, **_: object):
+        urls.append(url)
+        if payload is None:
+            raise aiohttp.ClientError("offline")
+        return _FakeAudibleResponse(payload)
+
+    monkeypatch.setattr(aiohttp.ClientSession, "get", fake_get)
+    return urls
+
+
+def test_invalid_seed_asins_are_dropped(
+    admin_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    urls = _fake_audible(monkeypatch)
+    response = admin_client.get(
+        "/api/recommendations/user",
+        params={"seed_asins": "../../../1.0/customer/information?x="},
+    )
+    assert response.status_code == 200, response.text
+    assert not [url for url in urls if "customer" in url]
+
+
+def test_asin_route_parameters_are_validated(
+    admin_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    urls = _fake_audible(monkeypatch)
+    for path in (
+        "/api/requests/B0%2F..%2Fx",
+        "/api/requests/B0..x",
+        "/request/hx-add/B0..x",
+    ):
+        assert admin_client.post(path).status_code in (404, 422), path
+    assert admin_client.get("/wishlist/sources/B0..x").status_code in (404, 422)
+    assert urls == []
+    assert admin_client.delete(f"/api/requests/{MANUAL_ID}").status_code == 204
+
+
+def test_upstream_products_with_invalid_asin_are_skipped(
+    admin_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    products = [
+        _audible_product("=1,alert(1),x", "Evil Book"),
+        _audible_product("B0VALID001", "Good Book"),
+    ]
+    _ = _fake_audible(monkeypatch, {"products": products})
+    response = admin_client.get("/search", params={"q": "anything"})
+    assert response.status_code == 200, response.text
+    assert "Good Book" in response.text
+    assert "Evil Book" not in response.text
+    assert "alert(1)" not in response.text

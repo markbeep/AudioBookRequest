@@ -18,7 +18,7 @@ from app.util.templates import catalog_response
 router = APIRouter(prefix="/sources")
 
 
-@router.get("/{asin}")
+@router.get("/{asin:asin_or_uuid}")
 async def list_sources(
     asin: str,
     session: Annotated[Session, Depends(get_session)],
@@ -57,7 +57,7 @@ async def list_sources(
     )
 
 
-@router.post("/{asin}")
+@router.post("/{asin:asin_or_uuid}")
 async def download_book(
     background_task: BackgroundTasks,
     asin: str,
