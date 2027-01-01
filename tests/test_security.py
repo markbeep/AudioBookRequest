@@ -6,7 +6,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Literal, override
+from typing import Literal, cast, override
 from urllib.parse import parse_qs, urlsplit
 
 import jwt
@@ -27,8 +27,11 @@ from app.internal.models import (
     APIKey,
     AudiobookRequest,
     Config,
+    EventEnum,
     GroupEnum,
     ManualBookRequest,
+    Notification,
+    NotificationBodyTypeEnum,
     User,
 )
 from app.internal.recommendations import user_recommendations
@@ -1056,3 +1059,54 @@ def test_simple_cache_is_bounded() -> None:
     assert len(cache.get_all(60)) == 1000
     assert cache.get(60, 0) is None
     assert cache.get(60, 1000) == 1000
+
+
+def _add_notification(db: Session, mock: MockServer, name: str, body: str) -> None:
+    db.add(
+        Notification(
+            name=name,
+            url=f"{mock.base_url}/notify/{name}",
+            event=EventEnum.on_new_request,
+            body_type=NotificationBodyTypeEnum.json,
+            body=body,
+            enabled=True,
+        )
+    )
+    db.commit()
+
+
+def _webhook_json(mock: MockServer, name: str) -> dict[str, object]:
+    payloads = [
+        p for p in mock.state["notification_payloads"] if p["path"] == f"/notify/{name}"
+    ]
+    assert len(payloads) == 1
+    return as_dict(cast(object, json.loads(payloads[0]["body"])))
+
+
+_MESSAGE_TEMPLATE = '{"message": "{eventUser} requested {bookTitle}"}'
+
+
+@pytest.mark.parametrize("title", ['x", "priority": 10, "y": "', "{eventType}"])
+def test_notification_placeholders_are_not_injectable(
+    trusted_client: TestClient, db: Session, mock_server: MockServer, title: str
+) -> None:
+    _add_notification(db, mock_server, "hook", _MESSAGE_TEMPLATE)
+    response = trusted_client.post(
+        "/api/requests/manual", json={"title": title, "author": "a"}
+    )
+    assert response.status_code == 201, response.text
+    assert _webhook_json(mock_server, "hook") == {
+        "message": f"trusted requested {title}"
+    }
+
+
+def test_failing_notification_does_not_stop_the_rest(
+    db: Session, mock_server: MockServer
+) -> None:
+    _add_notification(db, mock_server, "broken", "not json")
+    _add_notification(db, mock_server, "hook", _MESSAGE_TEMPLATE)
+    response = _untrusted_client().post(f"/api/requests/{ASIN}")
+    assert response.status_code == 200, response.text
+    assert (
+        _webhook_json(mock_server, "hook")["message"] == "trusted requested Test Book"
+    )

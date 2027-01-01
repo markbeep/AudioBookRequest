@@ -1,4 +1,6 @@
 import json
+import re
+from typing import cast
 
 from aiohttp import ClientSession, InvalidUrlClientError
 from sqlmodel import Session, select
@@ -18,9 +20,10 @@ from app.util.log import logger
 PLACEHOLDER_COVER_URL = "https://picsum.photos/id/24/500/500"
 
 
-def _replace_variables(
-    template: str,
-    /,
+_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
+
+
+def _variables(
     users: list[User] | None = None,
     book_title: str | None = None,
     book_authors: str | None = None,
@@ -28,41 +31,59 @@ def _replace_variables(
     book_cover: str | None = None,
     event_type: str | None = None,
     other_replacements: dict[str, str] | None = None,
-):
-    if other_replacements is None:
-        other_replacements = {}
+) -> dict[str, str]:
+    values: dict[str, str] = {}
     if users:
         user = users[0]
-        template = template.replace("{eventUser}", user.username)
+        values["eventUser"] = user.username
         if user.extra_data:
-            template = template.replace("{eventUserExtraData}", user.extra_data)
-        joined = ", ".join([u.username for u in users])
-        template = template.replace("{joinedUsers}", joined)
+            values["eventUserExtraData"] = user.extra_data
+        values["joinedUsers"] = ", ".join([u.username for u in users])
         joined_extra = ", ".join([u.extra_data for u in users if u.extra_data])
         if joined_extra:
-            template = template.replace("{joinedUsersExtraData}", joined_extra)
+            values["joinedUsersExtraData"] = joined_extra
 
     if book_title:
-        template = template.replace("{bookTitle}", book_title)
+        values["bookTitle"] = book_title
     if book_authors:
-        template = template.replace("{bookAuthors}", book_authors)
+        values["bookAuthors"] = book_authors
     if book_narrators:
-        template = template.replace("{bookNarrators}", book_narrators)
-    if book_cover:
-        template = template.replace("{bookCover}", book_cover)
-    else:
-        template = template.replace("{bookCover}", PLACEHOLDER_COVER_URL)
+        values["bookNarrators"] = book_narrators
+    values["bookCover"] = book_cover or PLACEHOLDER_COVER_URL
     if event_type:
-        template = template.replace("{eventType}", event_type)
+        values["eventType"] = event_type
 
-    for key, value in other_replacements.items():
-        template = template.replace(f"{{{key}}}", value)
+    values.update(other_replacements or {})
+    return values
 
-    return template
+
+def _substitute(text: str, values: dict[str, str]) -> str:
+    # single pass: substituted values are never scanned for placeholders again
+    return _PLACEHOLDER.sub(lambda m: values.get(m.group(1), m.group(0)), text)
+
+
+def _substitute_json(value: json_type.JSON, values: dict[str, str]) -> json_type.JSON:
+    if isinstance(value, str):
+        return _substitute(value, values)
+    if isinstance(value, list):
+        return [_substitute_json(v, values) for v in value]
+    if isinstance(value, dict):
+        return {k: _substitute_json(v, values) for k, v in value.items()}
+    return value
+
+
+def _render_body(
+    notification: Notification, values: dict[str, str]
+) -> str | json_type.JSON:
+    """Substitute after parsing so values cannot change the JSON structure."""
+    if notification.body_type == NotificationBodyTypeEnum.json:
+        parsed = cast(json_type.JSON, json.loads(notification.body, strict=False))
+        return _substitute_json(parsed, values)
+    return _substitute(notification.body, values)
 
 
 async def _send(
-    body: str | dict[str, json_type.JSON],
+    body: str | json_type.JSON,
     notification: Notification,
     client_session: ClientSession,
 ):
@@ -115,19 +136,18 @@ async def send_notification(
         if "bookASIN" not in other_replacements:
             other_replacements["bookASIN"] = book_asin
 
-    body = _replace_variables(
-        notification.body,
-        users=requesters,
-        book_title=book_title,
-        book_authors=book_authors,
-        book_narrators=book_narrators,
-        book_cover=book_cover,
-        event_type=notification.event.value,
-        other_replacements=other_replacements,
+    body = _render_body(
+        notification,
+        _variables(
+            users=requesters,
+            book_title=book_title,
+            book_authors=book_authors,
+            book_narrators=book_narrators,
+            book_cover=book_cover,
+            event_type=notification.event.value,
+            other_replacements=other_replacements,
+        ),
     )
-
-    if notification.body_type == NotificationBodyTypeEnum.json:
-        body = json.loads(body, strict=False)  # pyright: ignore[reportAny]
 
     logger.info(
         "Sending notification",
@@ -171,12 +191,19 @@ async def send_all_notifications(
             )
         ).all()
         for notification in notifications:
-            await send_notification(
-                session=session,
-                notification=notification,
-                book_asin=book_asin,
-                other_replacements=other_replacements,
-            )
+            try:
+                await send_notification(
+                    session=session,
+                    notification=notification,
+                    book_asin=book_asin,
+                    other_replacements=other_replacements,
+                )
+            except Exception as e:
+                logger.error(
+                    "Failed to send notification",
+                    url=notification.url,
+                    error=str(e),
+                )
 
 
 async def send_manual_notification(
@@ -192,18 +219,17 @@ async def send_manual_notification(
         book_authors = ",".join(book.authors)
         book_narrators = ",".join(book.narrators)
 
-        body = _replace_variables(
-            notification.body,
-            users=[requester] if requester else None,
-            book_title=book.title,
-            book_authors=book_authors,
-            book_narrators=book_narrators,
-            event_type=notification.event.value,
-            other_replacements=other_replacements,
+        body = _render_body(
+            notification,
+            _variables(
+                users=[requester] if requester else None,
+                book_title=book.title,
+                book_authors=book_authors,
+                book_narrators=book_narrators,
+                event_type=notification.event.value,
+                other_replacements=other_replacements,
+            ),
         )
-
-        if notification.body_type == NotificationBodyTypeEnum.json:
-            body = json.loads(body)  # pyright: ignore[reportAny]
 
         logger.info(
             "Sending manual notification",
