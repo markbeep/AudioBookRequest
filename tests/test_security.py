@@ -5,6 +5,7 @@ import threading
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, cast, override
 from urllib.parse import parse_qs, urlsplit
@@ -35,6 +36,7 @@ from app.internal.models import (
     NotificationBodyTypeEnum,
     User,
 )
+from app.internal.ranking.quality import quality_config
 from app.internal.recommendations import user_recommendations
 from app.util import fetch_js
 from app.util.cache import SimpleCache
@@ -43,7 +45,7 @@ from app.util.log import snapshot_logs
 from tests.conftest import _basic  # pyright: ignore[reportPrivateUsage]
 from tests.constants import ASIN
 from tests.http import as_dict, json_list, json_object
-from tests.mock_services import MockServer
+from tests.mock_services import MockRequest, MockServer
 
 
 def test_multipart_charset_does_not_block(anon_client: TestClient) -> None:
@@ -1153,3 +1155,48 @@ def test_api_hides_other_users_requests(
         response = admin_client.get(path)
         assert "alice" in response.text
         assert "mallory" in response.text
+
+
+def _prowlarr_searches(mock: MockServer) -> list[MockRequest]:
+    return list(mock.requests_to("/prowlarr/api/v1/search"))
+
+
+def test_auto_download_needs_setting_and_request(
+    admin_client: TestClient,
+    trusted_client: TestClient,
+    db: Session,
+    prowlarr: MockServer,
+) -> None:
+    unrequested = Audiobook(
+        asin="B00NOREQ",
+        title="Unrequested Book",
+        subtitle=None,
+        cover_image=None,
+        authors=["Mock Author"],
+        narrators=[],
+        release_date=datetime(2020, 1, 1, tzinfo=UTC),
+        runtime_length_min=60,
+    )
+    db.add(unrequested)
+    db.commit()
+
+    for path in (
+        f"/api/requests/{ASIN}/auto-download",
+        f"/wishlist/hx-auto-download/{ASIN}",
+    ):
+        assert trusted_client.post(path).status_code == 403, path
+    assert _prowlarr_searches(prowlarr) == []
+
+    quality_config.set_auto_download(db, True)
+    response = trusted_client.post("/api/requests/B00NOREQ/auto-download")
+    assert response.status_code == 404
+    assert _prowlarr_searches(prowlarr) == []
+    response = trusted_client.post(f"/api/requests/{ASIN}/auto-download")
+    assert response.status_code == 204, response.text
+    assert _prowlarr_searches(prowlarr)
+
+    prowlarr.reset()
+    quality_config.set_auto_download(db, False)
+    response = admin_client.post("/api/requests/B00NOREQ/auto-download")
+    assert response.status_code == 204, response.text
+    assert _prowlarr_searches(prowlarr)

@@ -517,6 +517,18 @@ async def download_book(
     return Response(status_code=204)
 
 
+def _request_exists(session: Session, asin_or_uuid: str) -> bool:
+    try:
+        return session.get(ManualBookRequest, uuid.UUID(asin_or_uuid)) is not None
+    except ValueError:
+        return (
+            session.exec(
+                select(AudiobookRequest).where(AudiobookRequest.asin == asin_or_uuid)
+            ).first()
+            is not None
+        )
+
+
 @router.post("/{asin_or_uuid}/auto-download", status_code=204)
 async def start_auto_download_endpoint(
     asin_or_uuid: str,
@@ -524,7 +536,11 @@ async def start_auto_download_endpoint(
     client_session: Annotated[ClientSession, Depends(get_connection)],
     trusted_user: Annotated[DetailedUser, Security(AnyAuth(GroupEnum.trusted))],
 ):
-    _ = trusted_user
+    if not trusted_user.is_admin():
+        if not quality_config.get_auto_download(session):
+            raise HTTPException(status_code=403, detail="Auto download is disabled")
+        if not _request_exists(session, asin_or_uuid):
+            raise HTTPException(status_code=404, detail="Book request not found")
     await query_sources(
         asin_or_uuid=asin_or_uuid,
         start_auto_download=True,
