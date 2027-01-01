@@ -7,6 +7,8 @@ import requests
 from fastapi.testclient import TestClient
 from sqlmodel import Session
 
+import app.main
+from app.internal.auth import session_middleware
 from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.util import fetch_js
@@ -109,3 +111,79 @@ def test_oidc_callback_rejects_unsafe_redirect(
     assert response.status_code == 200, response.text
     assert "javascript:" not in response.text
     assert 'window.location.href = "/";' in response.text
+
+
+def _cookie_client(cookie: str) -> TestClient:
+    client = TestClient(app.main.app, raise_server_exceptions=False)
+    client.cookies.set("session", cookie)
+    return client
+
+
+def _login_cookie(db: Session) -> tuple[str, str]:
+    client = TestClient(app.main.app, raise_server_exceptions=False)
+    auth_config.set_login_type(db, LoginTypeEnum.forms)
+    response = _forms_login(client)
+    assert response.status_code == 200, response.text
+    return client.cookies["session"], response.headers["set-cookie"]
+
+
+def _is_logged_in(cookie: str) -> bool:
+    return _cookie_client(cookie).get("/api/users/me").status_code == 200
+
+
+_SECURITY_FORM = {"login_type": "forms", "min_password_length": "1"}
+
+
+def test_reset_secret_survives_settings_save(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(session_middleware, "REFRESH_SECONDS", 0)
+    cookie_a, _ = _login_cookie(db)
+    assert _is_logged_in(cookie_a)
+
+    response = _cookie_client(cookie_a).post("/settings/security/hx-reset-auth")
+    assert response.status_code == 204
+    assert not _is_logged_in(cookie_a)
+
+    cookie_b, _ = _login_cookie(db)
+    response = _cookie_client(cookie_b).post(
+        "/settings/security/hx-update",
+        data=_SECURITY_FORM | {"access_token_expiry": "10080"},
+    )
+    assert response.status_code == 200, response.text
+    assert not _is_logged_in(cookie_a)
+    assert _is_logged_in(cookie_b)
+
+
+def test_session_cookie_uses_configured_expiry(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(session_middleware, "REFRESH_SECONDS", 0)
+    cookie, _ = _login_cookie(db)
+    response = _cookie_client(cookie).post(
+        "/settings/security/hx-update",
+        data=_SECURITY_FORM | {"access_token_expiry": "5"},
+    )
+    assert response.status_code == 200, response.text
+
+    cookie, set_cookie = _login_cookie(db)
+    assert "Max-Age=300;" in set_cookie
+
+    response = _cookie_client(cookie).post("/settings/security/hx-reset-auth")
+    assert response.status_code == 204
+    _, set_cookie = _login_cookie(db)
+    assert "Max-Age=300;" in set_cookie
+
+
+def test_session_options_are_not_read_on_every_request(
+    db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(session_middleware, "REFRESH_SECONDS", 0)
+    cookie, _ = _login_cookie(db)
+    monkeypatch.setattr(session_middleware, "REFRESH_SECONDS", 3600)
+    assert _is_logged_in(cookie)
+
+    auth_config.set(db, "auth_secret", "changed")
+    assert _is_logged_in(cookie)
+    monkeypatch.setattr(session_middleware, "REFRESH_SECONDS", 0)
+    assert not _is_logged_in(cookie)

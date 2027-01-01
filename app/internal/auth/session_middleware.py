@@ -1,76 +1,51 @@
-from typing import ClassVar, final
+import time
+from typing import final
 
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.util.time import Second
+from app.internal.auth.config import auth_config
+from app.util.db import get_session
+
+REFRESH_SECONDS = 5
+"""How long the secret and expiry read from the database are reused"""
 
 
 @final
 class DynamicSessionMiddleware:
     """
-    A wrapper around the Starlette SessionMiddleware with the ability to
-    change options during run-time
+    A wrapper around the Starlette SessionMiddleware that reads the secret and
+    expiry from the database at most every REFRESH_SECONDS, so a secret reset or
+    expiry change applies within 5 seconds (per worker process) without a restart.
     https://www.starlette.io/middleware/#sessionmiddleware
     """
 
-    def __init__(
-        self,
-        app: ASGIApp,
-        secret_key: str,
-        linker: DynamicMiddlewareLinker,
-        max_age: Second | None = None,
-    ):
+    def __init__(self, app: ASGIApp):
         self.app = app
-        self.secret_key = secret_key
-        self.expiry = max_age
-        self.session_middleware = SessionMiddleware(
-            app,
-            secret_key,
-            same_site="strict",
-            max_age=max_age or Second(60 * 60 * 24 * 14),
-        )
-        linker.add_middleware(self)
+        self._db_options: tuple[str, int] | None = None
+        self._read_at = 0.0
+        self._options: tuple[str, int] | None = None
+        self._session_middleware: SessionMiddleware | None = None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        return await self.session_middleware(scope, receive, send)
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
 
-    def update_secret(self, secret_key: str):
-        self.session_middleware = SessionMiddleware(
-            self.app,
-            secret_key,
-            same_site="strict",
-            max_age=self.expiry,
-        )
-
-    def update_max_age(self, max_age: Second):
-        self.session_middleware = SessionMiddleware(
-            self.app,
-            self.secret_key,
-            same_site="strict",
-            max_age=max_age,
-        )
-
-
-class DynamicMiddlewareLinker:
-    """
-    Linker is passed in as an argument to the DynamicSessionMiddleware so
-    wherever FastAPI initializes the middleware, we can update
-    the options to take effect immediately instead of having to restart the server
-    """
-
-    middlewares: ClassVar[list[DynamicSessionMiddleware]] = []
-
-    def add_middleware(self, middleware: DynamicSessionMiddleware):
-        self.middlewares.append(middleware)
-
-    def update_secret(self, secret_key: str):
-        for middleware in self.middlewares:
-            middleware.update_secret(secret_key)
-
-    def update_max_age(self, expiry: Second):
-        for middleware in self.middlewares:
-            middleware.update_max_age(expiry)
-
-
-middleware_linker = DynamicMiddlewareLinker()
+        now = time.monotonic()
+        if self._db_options is None or now - self._read_at >= REFRESH_SECONDS:
+            with next(get_session()) as session:
+                self._db_options = (
+                    auth_config.get_auth_secret(session),
+                    auth_config.get_access_token_expiry_minutes(session) * 60,
+                )
+            self._read_at = now
+        options = self._db_options
+        if self._session_middleware is None or options != self._options:
+            self._session_middleware = SessionMiddleware(
+                self.app,
+                options[0],
+                same_site="strict",
+                max_age=options[1],
+            )
+            self._options = options
+        return await self._session_middleware(scope, receive, send)

@@ -5,11 +5,10 @@ from typing import Literal
 from sqlmodel import Session
 
 from app.internal.auth.login_types import LoginTypeEnum
-from app.internal.auth.session_middleware import middleware_linker
 from app.internal.env_settings import Settings
 from app.util.cache import StringConfigCache
 from app.util.log import logger
-from app.util.time import Minute, Second
+from app.util.time import Minute
 
 AuthConfigKey = Literal[
     "login_type",
@@ -31,7 +30,6 @@ class AuthConfig(StringConfigCache[AuthConfigKey]):
 
     def reset_auth_secret(self, session: Session):
         auth_secret = base64.encodebytes(secrets.token_bytes(64)).decode("utf-8")
-        middleware_linker.update_secret(auth_secret)
         self.set(session, "auth_secret", auth_secret)
 
     def get_auth_secret(self, session: Session) -> str:
@@ -46,7 +44,6 @@ class AuthConfig(StringConfigCache[AuthConfigKey]):
         return Minute(self.get_int(session, "access_token_expiry_minutes", 60 * 24 * 7))
 
     def set_access_token_expiry_minutes(self, session: Session, expiry: Minute):
-        middleware_linker.update_max_age(Second(expiry * 60))
         self.set_int(session, "access_token_expiry_minutes", expiry)
 
     def get_min_password_length(self, session: Session) -> int:

@@ -15,10 +15,7 @@ from app.internal.audible.search import clear_old_book_caches
 from app.internal.auth.authentication import RequiresLoginException
 from app.internal.auth.config import auth_config, initialize_force_login_type
 from app.internal.auth.oidc_config import InvalidOIDCConfiguration
-from app.internal.auth.session_middleware import (
-    DynamicSessionMiddleware,
-    middleware_linker,
-)
+from app.internal.auth.session_middleware import DynamicSessionMiddleware
 from app.internal.env_settings import Settings
 from app.internal.models import User
 from app.internal.prowlarr.util import ProwlarrMisconfigured
@@ -34,7 +31,8 @@ from app.util.toast import ToastException
 fetch_scripts(Settings().app.debug)
 
 with next(get_session()) as session:
-    auth_secret = auth_config.get_auth_secret(session)
+    # generate the secret once on a fresh database
+    _ = auth_config.get_auth_secret(session)
     initialize_force_login_type(session)
     clear_old_book_caches(session)
 
@@ -45,7 +43,7 @@ app = FastAPI(
     openapi_url="/openapi.json" if Settings().app.openapi_enabled else None,
     description="API for AudiobookRequest",
     middleware=[
-        Middleware(DynamicSessionMiddleware, auth_secret, middleware_linker),
+        Middleware(DynamicSessionMiddleware),
         Middleware(GZipMiddleware),
     ],
     redirect_slashes=False,
