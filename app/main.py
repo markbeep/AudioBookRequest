@@ -1,14 +1,15 @@
 import json
 from collections.abc import Awaitable, Callable
 from typing import cast
-from urllib.parse import quote_plus, urlencode
+from urllib.parse import quote_plus, urlencode, urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware import Middleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import func
 from sqlmodel import select
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.responses import Content
 
 from app.internal.audible.search import clear_old_book_caches
@@ -115,6 +116,45 @@ async def raise_toast(request: Request, exc: ToastException):
 
 
 @app.middleware("http")
+async def block_cross_site(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[StreamingResponse]],
+):
+    """Reject browser requests that change state from another site (CSRF)"""
+    if request.method not in ("GET", "HEAD", "OPTIONS") and not request.headers.get(
+        "Authorization", ""
+    ).startswith("Bearer "):
+        fetch_site = request.headers.get("Sec-Fetch-Site")
+        origin = request.headers.get("Origin")
+        host = request.headers.get("Host", "").lower()
+        if fetch_site is not None:
+            blocked = fetch_site not in ("same-origin", "none")
+        elif "HX-Request" in request.headers:
+            # a cross-site page cannot set a custom header without a CORS preflight, which is never answered
+            blocked = False
+        elif origin is not None:
+            # host[:port] only: behind a TLS-terminating proxy the schemes differ
+            blocked = urlsplit(origin).netloc.lower() != host or not host
+        else:
+            blocked = False
+        if blocked:
+            logger.warning(
+                "Cross-site request blocked",
+                origin=origin,
+                host=host,
+                fetch_site=fetch_site,
+                path=request.url.path,
+            )
+            return JSONResponse(
+                {
+                    "detail": "Cross-site request blocked. Behind a reverse proxy, forward the original Host header."
+                },
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+    return await call_next(request)
+
+
+@app.middleware("http")
 async def redirect_to_init(
     request: Request,
     call_next: Callable[[Request], Awaitable[StreamingResponse]],
@@ -182,3 +222,8 @@ async def throw_toast_exception(
 
         return await raise_toast(request, ToastException(error_message, type="error"))
     return response
+
+
+_allowed_hosts = [h.strip() for h in Settings().app.allowed_hosts.split(",")]
+if _allowed_hosts != ["*"]:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=_allowed_hosts)

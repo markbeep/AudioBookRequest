@@ -29,6 +29,8 @@ class ApplicationSettings(BaseModel):
     disable_censor: bool = False
     forwarded_allow_ips: str = "127.0.0.1"
     """Trusted proxy IPs for forwarded headers. Used by Uvicorn's --forwarded-allow-ips."""
+    allowed_hosts: str = "*"
+    """Comma-separated hostnames the app may be reached under. `*` disables the check."""
 
     default_region: str = "us"
     """Default region used in the search"""

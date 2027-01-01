@@ -453,3 +453,58 @@ def test_logout_rejects_non_http_logout_url(
     response = anon_client.post("/auth/logout")
     assert response.status_code == 204
     assert response.headers["HX-Redirect"] == "/login"
+
+
+def _add_user(client: TestClient, name: str, headers: dict[str, str]):
+    return client.post(
+        "/settings/users/hx-add",
+        data={"username": name, "password": "pw", "group": "admin"},
+        headers=headers,
+    )
+
+
+def test_cross_site_requests_are_blocked(
+    admin_client: TestClient, anon_client: TestClient, db: Session
+) -> None:
+    response = _add_user(admin_client, "evil1", {"Sec-Fetch-Site": "cross-site"})
+    assert response.status_code == 403
+    assert response.json()["detail"] == (
+        "Cross-site request blocked. Behind a reverse proxy, forward the original Host header."
+    )
+    response = _add_user(admin_client, "evil2", {"Origin": "https://evil.example"})
+    assert response.status_code == 403
+    response = _add_user(admin_client, "evil3", {"Origin": "null"})
+    assert response.status_code == 403
+    assert db.get(User, "evil1") is None and db.get(User, "evil2") is None
+
+    response = _add_user(admin_client, "ok1", {"Sec-Fetch-Site": "same-origin"})
+    assert response.status_code == 200
+    response = _add_user(admin_client, "ok2", {"Origin": "https://testserver"})
+    assert response.status_code == 200
+    assert db.get(User, "ok1") and db.get(User, "ok2")
+
+    key = _create_api_key(admin_client)
+    response = anon_client.post(
+        "/api/settings/account/api-keys",
+        json={"name": "k2"},
+        headers={"Authorization": f"Bearer {key}", "Origin": "https://evil.example"},
+    )
+    assert response.status_code == 200, response.text
+    response = admin_client.get(
+        "/api/users/me", headers={"Origin": "https://evil.example"}
+    )
+    assert response.status_code == 200
+
+    # plain HTTP behind a Host-rewriting proxy: no Sec-Fetch-Site, Origin differs from Host
+    proxied = {"Origin": "http://abr.lan", "Host": "abr:8000"}
+    response = _add_user(admin_client, "ok3", {**proxied, "HX-Request": "true"})
+    assert response.status_code == 200
+    response = _add_user(admin_client, "evil4", proxied)
+    assert response.status_code == 403
+    # htmx turns the 403 into an error toast
+    response = _add_user(
+        admin_client, "evil5", {"Sec-Fetch-Site": "cross-site", "HX-Request": "true"}
+    )
+    assert "Cross-site request blocked" in response.text
+    assert db.get(User, "ok3")
+    assert db.get(User, "evil4") is None and db.get(User, "evil5") is None
