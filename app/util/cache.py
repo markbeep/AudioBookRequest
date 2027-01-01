@@ -37,13 +37,7 @@ class SimpleCache[VT, *KTs]:
 
 
 class StringConfigCache[L: str]:
-    def __init__(self) -> None:
-        # per instance, otherwise every config in the app shares one dict
-        self._cache: dict[L, str] = {}
-
-    def flush(self):
-        self._cache = {}
-
+    # always read from the database: other workers may have changed the value
     @overload
     def get(self, session: Session, key: L) -> str | None: ...
 
@@ -51,8 +45,6 @@ class StringConfigCache[L: str]:
     def get(self, session: Session, key: L, default: str) -> str: ...
 
     def get(self, session: Session, key: L, default: str | None = None) -> str | None:
-        if key in self._cache:
-            return self._cache[key]
         return (
             session.exec(select(Config.value).where(Config.key == key)).one_or_none()
             or default
@@ -66,15 +58,12 @@ class StringConfigCache[L: str]:
             old = Config(key=key, value=value)
         session.add(old)
         session.commit()
-        self._cache[key] = value
 
     def delete(self, session: Session, key: L):
         old = session.exec(select(Config).where(Config.key == key)).one_or_none()
         if old:
             session.delete(old)
             session.commit()
-        if key in self._cache:
-            del self._cache[key]
 
     @overload
     def get_int(self, session: Session, key: L) -> int | None: ...

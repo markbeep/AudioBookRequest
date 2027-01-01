@@ -224,7 +224,6 @@ class ABRAuth(SecurityBase):
     def __init__(self, lowest_allowed_group: GroupEnum = GroupEnum.untrusted):
         self.lowest_allowed_group = lowest_allowed_group
         self.oidc_scheme: OpenIdConnect | None = None
-        self.none_user: User | None = None
         self.security = HTTPBasic()
         self.model = SecurityBaseModel(
             type=SecuritySchemeType.openIdConnect, description="ABR Authentication"
@@ -349,23 +348,16 @@ class ABRAuth(SecurityBase):
 
     async def _get_none_auth(self, session: Session) -> User:
         """Treats every request as being root by returning the first admin user"""
-        if self.none_user:
-            logger.debug(
-                "Using none auth, returning cached admin user",
-                username=censor(self.none_user.username),
-                group=self.none_user.group,
-            )
-            return self.none_user
-
         user = session.exec(
-            select(User).where(User.group == GroupEnum.admin).limit(1)
+            select(User)
+            .where(User.group == GroupEnum.admin)
+            .order_by(col(User.root).desc(), col(User.username))
+            .limit(1)
         ).one()
-        self.none_user = User.model_validate(user)
-
         logger.debug(
-            "Using none auth, returning newly fetched admin user",
-            username=censor(self.none_user.username),
-            group=self.none_user.group,
+            "Using none auth, returning admin user",
+            username=censor(user.username),
+            group=user.group,
         )
         return user
 

@@ -21,11 +21,13 @@ from app.internal.auth.oidc_config import oidc_config
 from app.internal.models import (
     APIKey,
     AudiobookRequest,
+    Config,
     GroupEnum,
     ManualBookRequest,
     User,
 )
 from app.util import fetch_js
+from app.util.db import engine
 from app.util.log import snapshot_logs
 from tests.conftest import _basic  # pyright: ignore[reportPrivateUsage]
 from tests.http import as_dict, json_list, json_object
@@ -707,3 +709,28 @@ def test_root_can_delete_other_root(admin_client: TestClient, db: Session) -> No
     db.expire_all()
     assert db.get(User, "admin2") is None
     assert db.get(User, "root") is not None
+
+
+def test_security_settings_are_read_from_database(db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.none)
+    with Session(engine) as other:
+        row = other.exec(select(Config).where(Config.key == "login_type")).one()
+        row.value = LoginTypeEnum.forms.value
+        other.add(row)
+        other.commit()
+    assert auth_config.get_login_type(db) == LoginTypeEnum.forms
+
+
+def test_none_login_uses_current_admin(db: Session) -> None:
+    auth_config.set_login_type(db, LoginTypeEnum.none)
+    db.add(create_user("zadmin", "zadminpass", GroupEnum.admin))
+    db.commit()
+    client = TestClient(app.main.app, raise_server_exceptions=False)
+    first = json_object(client.get("/api/users/me"))["username"]
+    user = db.get(User, first)
+    assert user
+    db.delete(user)
+    db.commit()
+    second = json_object(client.get("/api/users/me"))["username"]
+    assert second != first
+    assert second in ("root", "zadmin")

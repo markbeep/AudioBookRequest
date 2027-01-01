@@ -41,8 +41,7 @@ from app.internal.auth.config import auth_config
 from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.auth.oidc_config import oidc_config
 from app.internal.chaptarr.config import chaptarr_config
-from app.internal.download_backend import download_backend_config, set_download_backend
-from app.internal.indexers.configuration import indexer_configuration_cache
+from app.internal.download_backend import set_download_backend
 from app.internal.indexers.mam import MamIndexer
 from app.internal.models import (
     Audiobook,
@@ -55,7 +54,6 @@ from app.internal.prowlarr.util import (
     prowlarr_indexer_cache,
     prowlarr_source_cache,
 )
-from app.internal.ranking.quality import quality_config
 from app.util.db import engine
 from tests.constants import ASIN, FULFILLED_ASIN, MANUAL_ID
 
@@ -67,14 +65,6 @@ from tests import mock_services
 
 
 def _flush_caches() -> None:
-    auth_config.flush()
-    abs_config.flush()
-    chaptarr_config.flush()
-    download_backend_config.flush()
-    oidc_config.flush()
-    prowlarr_config.flush()
-    quality_config.flush()
-    indexer_configuration_cache.flush()
     prowlarr_source_cache.flush()
     prowlarr_indexer_cache.flush()
     search_cache.clear()
