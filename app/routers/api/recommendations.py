@@ -11,7 +11,7 @@ from app.internal.audible.category import (
 )
 from app.internal.audible.types import audible_region_type, get_region_from_settings
 from app.internal.auth.authentication import AnyAuth, DetailedUser
-from app.internal.models import AudiobookWithRequests
+from app.internal.models import AudiobookWithRequests, hide_other_requests
 from app.internal.recommendations.local import (
     AudiobookPopularity,
     get_most_popular_authors,
@@ -78,7 +78,7 @@ async def get_user_recommendations(
         limit=limit,
         offset=offset,
     )
-    return recommendations
+    return hide_other_requests(recommendations, user)
 
 
 @router.get("/popular", response_model=list[AudiobookPopularity])
@@ -98,14 +98,17 @@ async def get_popular_recommendations(
         ),
     ] = None,
 ) -> list[AudiobookPopularity]:
-    return get_popular_books(
-        session=session,
-        limit=limit,
-        min_requests=min_requests,
-        exclude_fulfilled=_resolve_exclude_fulfilled(
-            exclude_fulfilled, exclude_downloaded
+    return hide_other_requests(
+        get_popular_books(
+            session=session,
+            limit=limit,
+            min_requests=min_requests,
+            exclude_fulfilled=_resolve_exclude_fulfilled(
+                exclude_fulfilled, exclude_downloaded
+            ),
+            exclude_requested_username=user.username,
         ),
-        exclude_requested_username=user.username,
+        user,
     )
 
 
@@ -126,14 +129,17 @@ async def get_recently_requested_recommendations(
         ),
     ] = None,
 ) -> Sequence[AudiobookWithRequests]:
-    return get_recently_requested_books(
-        session=session,
-        limit=limit,
-        days_back=days_back,
-        exclude_fulfilled=_resolve_exclude_fulfilled(
-            exclude_fulfilled, exclude_downloaded
+    return hide_other_requests(
+        get_recently_requested_books(
+            session=session,
+            limit=limit,
+            days_back=days_back,
+            exclude_fulfilled=_resolve_exclude_fulfilled(
+                exclude_fulfilled, exclude_downloaded
+            ),
+            exclude_requested_username=user.username,
         ),
-        exclude_requested_username=user.username,
+        user,
     )
 
 
@@ -160,13 +166,16 @@ async def get_fallback_recommendations(
         "business",
         "self help",
     ]
-    return await list_combined_audible_books(
-        session=session,
-        client_session=client_session,
-        search_terms=popular_search_terms,
-        num_results=limit,
-        audible_region=audible_region,
-        exclude_requested_username=user.username,
+    return hide_other_requests(
+        await list_combined_audible_books(
+            session=session,
+            client_session=client_session,
+            search_terms=popular_search_terms,
+            num_results=limit,
+            audible_region=audible_region,
+            exclude_requested_username=user.username,
+        ),
+        user,
     )
 
 
@@ -182,11 +191,14 @@ async def get_category_recommendations(
     if audible_region is None:
         audible_region = get_region_from_settings()
 
-    return await list_category_audible_books(
-        session=session,
-        client_session=client_session,
-        audible_region=audible_region,
-        excluded_requested_username=user.username,
+    return hide_other_requests(
+        await list_category_audible_books(
+            session=session,
+            client_session=client_session,
+            audible_region=audible_region,
+            excluded_requested_username=user.username,
+        ),
+        user,
     )
 
 
@@ -220,12 +232,15 @@ async def get_popular_authors_recommendations(
         ),
         username=user.username if personal_favorites else None,
     )
-    return await list_combined_audible_books(
-        session=session,
-        client_session=client_session,
-        search_terms=author_narrators.authors,
-        num_results=limit,
-        audible_region=audible_region,
+    return hide_other_requests(
+        await list_combined_audible_books(
+            session=session,
+            client_session=client_session,
+            search_terms=author_narrators.authors,
+            num_results=limit,
+            audible_region=audible_region,
+        ),
+        user,
     )
 
 
@@ -259,10 +274,13 @@ async def get_popular_narrators_recommendations(
         ),
         username=user.username if personal_favorites else None,
     )
-    return await list_combined_audible_books(
-        session=session,
-        client_session=client_session,
-        search_terms=author_narrators.narrators,
-        num_results=limit,
-        audible_region=audible_region,
+    return hide_other_requests(
+        await list_combined_audible_books(
+            session=session,
+            client_session=client_session,
+            search_terms=author_narrators.narrators,
+            num_results=limit,
+            audible_region=audible_region,
+        ),
+        user,
     )

@@ -155,6 +155,30 @@ class AudiobookWishlistResult(BaseModel):
         return "\n".join(req.user_username for req in self.requests)
 
 
+def hide_other_requests[T](value: T, user: User) -> T:
+    """In an API response, leave non-admins only their own request on each book."""
+    if user.is_admin():
+        return value
+
+    def strip(v: object) -> None:
+        if isinstance(v, AudiobookWithRequests | AudiobookWishlistResult):
+            v.requests = [r for r in v.requests if r.user_username == user.username]
+        elif isinstance(v, SQLModel):
+            return  # database rows hold no response wrappers, only relationships
+        elif isinstance(v, BaseModel):
+            for name in type(v).model_fields:
+                strip(cast(object, getattr(v, name)))
+        elif isinstance(v, list | tuple):
+            for item in cast(list[object] | tuple[object, ...], v):
+                strip(item)
+        elif isinstance(v, dict):
+            for item in cast(dict[object, object], v).values():
+                strip(item)
+
+    strip(value)
+    return value
+
+
 class ManualBookRequest(BaseSQLModel, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     user_username: str = Field(foreign_key="user.username", ondelete="CASCADE")

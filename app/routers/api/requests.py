@@ -33,6 +33,7 @@ from app.internal.models import (
     EventEnum,
     GroupEnum,
     ManualBookRequest,
+    hide_other_requests,
 )
 from app.internal.notifications import (
     send_all_manual_notifications,
@@ -191,10 +192,13 @@ async def create_request(
         select(AudiobookRequest).where(AudiobookRequest.asin == asin_or_uuid)
     ).all()
 
-    return AudiobookWithRequests(
-        book=book,
-        requests=list(requests),
-        username=user.username,
+    return hide_other_requests(
+        AudiobookWithRequests(
+            book=book,
+            requests=list(requests),
+            username=user.username,
+        ),
+        user,
     )
 
 
@@ -214,7 +218,7 @@ async def list_requests(
 ):
     username = None if user.is_admin() else user.username
     results = get_wishlist_results(session, username, _resolve_filter(filter))
-    return results
+    return hide_other_requests(results, user)
 
 
 @router.delete("/{asin_or_uuid}", status_code=204)

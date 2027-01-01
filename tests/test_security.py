@@ -25,6 +25,7 @@ from app.internal.auth.login_types import LoginTypeEnum
 from app.internal.auth.oidc_config import oidc_config
 from app.internal.models import (
     APIKey,
+    Audiobook,
     AudiobookRequest,
     Config,
     EventEnum,
@@ -1110,3 +1111,45 @@ def test_failing_notification_does_not_stop_the_rest(
     assert (
         _webhook_json(mock_server, "hook")["message"] == "trusted requested Test Book"
     )
+
+
+def test_api_hides_other_users_requests(
+    admin_client: TestClient, db: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db.add(create_user("alice", "alicepass", GroupEnum.trusted))
+    db.add(create_user("mallory", "mallorypass", GroupEnum.untrusted))
+    db.commit()
+    db.add(AudiobookRequest(asin=ASIN, user_username="alice"))
+    db.commit()
+
+    async def fake_search(**_: object) -> list[Audiobook]:
+        with Session(engine) as other:
+            book = other.get(Audiobook, ASIN)
+            assert book
+            return [Audiobook.model_validate(book)]
+
+    monkeypatch.setattr("app.routers.api.search.search_audible_books", fake_search)
+    mallory = TestClient(
+        app.main.app,
+        headers=_basic("mallory", "mallorypass"),
+        raise_server_exceptions=False,
+    )
+    recent = mallory.get("/api/recommendations/recent")
+    search = mallory.get("/api/search", params={"q": "Test"})
+    for response in (recent, search):
+        assert response.status_code == 200, response.text
+        assert ASIN in response.text
+        assert "alice" not in response.text
+
+    created = mallory.post(f"/api/requests/{ASIN}")
+    assert created.status_code == 200, created.text
+    assert "alice" not in created.text
+    assert "mallory" in created.text
+    listed = mallory.get("/api/requests")
+    assert "alice" not in listed.text
+    assert "mallory" in listed.text
+
+    for path in ("/api/requests", "/api/recommendations/recent"):
+        response = admin_client.get(path)
+        assert "alice" in response.text
+        assert "mallory" in response.text

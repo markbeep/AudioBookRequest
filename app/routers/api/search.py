@@ -16,7 +16,7 @@ from app.internal.audible.types import (
 )
 from app.internal.audiobookshelf.client import abs_mark_downloaded_flags
 from app.internal.auth.authentication import AnyAuth, DetailedUser
-from app.internal.models import AudiobookWithRequests
+from app.internal.models import AudiobookWithRequests, hide_other_requests
 from app.util.connection import get_connection
 from app.util.db import get_session
 
@@ -62,14 +62,17 @@ async def search_books(
     # Check ABS for existing books and mark as fulfilled if found
     await abs_mark_downloaded_flags(session, client_session, merged)
 
-    return [
-        AudiobookWithRequests(
-            book=book,
-            requests=book.requests,
-            username=user.username,
-        )
-        for book in merged
-    ]
+    return hide_other_requests(
+        [
+            AudiobookWithRequests(
+                book=book,
+                requests=book.requests,
+                username=user.username,
+            )
+            for book in merged
+        ],
+        user,
+    )
 
 
 @router.get("/suggestions", response_model=list[str])
